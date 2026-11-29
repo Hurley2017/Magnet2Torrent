@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using MyTorrent.Models;
 using MonoTorrent;
 using MonoTorrent.Client;
+using MonoTorrent.PiecePicking;
+using MonoTorrent.PieceWriter;
 
 namespace MyTorrent.Services;
 
@@ -67,9 +69,11 @@ public sealed class TorrentEngineService : IAsyncDisposable
     private CancellationTokenSource? _activeMediaSessionCts;
     private string? _tempStreamDir;
     private Timer? _pollTimer;
+    private int _pollTickCount;
 
     public ObservableCollection<DownloadItemViewModel> Downloads { get; } = new();
     public string ActiveStreamTitle { get; private set; } = string.Empty;
+    public EngineSettings EngineSettings => _engine.Settings;
 
     public int ActiveDownloadCount => _downloadManagers.Count(kvp =>
         !_pausedDownloadIds.Contains(kvp.Key) &&
@@ -94,43 +98,102 @@ public sealed class TorrentEngineService : IAsyncDisposable
         var settings = new EngineSettingsBuilder
         {
             CacheDirectory = cacheDir,
+            AllowHaveSuppression = false,
             AllowLocalPeerDiscovery = true,
             AllowPortForwarding = true,
             AutoSaveLoadDhtCache = true,
             AutoSaveLoadFastResume = true,
             AutoSaveLoadMagnetLinkMetadata = true,
-            ConnectionTimeout = TimeSpan.FromSeconds(5),
-            StaleRequestTimeout = TimeSpan.FromSeconds(20),
-            DiskCacheBytes = 64 * 1024 * 1024,
-            MaximumConnections = 450,
-            MaximumHalfOpenConnections = 40,
+            ConnectionTimeout = TimeSpan.FromSeconds(4),
+            StaleRequestTimeout = TimeSpan.FromSeconds(12),
+            DiskCacheBytes = 256 * 1024 * 1024,
+            DiskCachePolicy = CachePolicy.ReadsAndWrites,
+            MaximumOpenFiles = 512,
+            MaximumConnections = 800,
+            MaximumHalfOpenConnections = 80,
             MaximumDownloadRate = 0,
-            MaximumUploadRate = 0
+            MaximumUploadRate = 0,
+            MaximumDiskReadRate = 0,
+            MaximumDiskWriteRate = 0,
+            WebSeedConnectionTimeout = TimeSpan.FromSeconds(10),
+            WebSeedDelay = TimeSpan.FromSeconds(3)
         }.ToSettings();
 
-        _engine = new ClientEngine(settings);
+        var requesterSettings = new PieceRequesterSettings(
+            allowPrioritisation: true,
+            allowRandomised: true,
+            allowRarestFirst: true,
+            maximumDuplicateRequests: 4);
+        var factories = Factories.Default
+            .WithPieceRequesterCreator(_ => Factories.Default.CreatePieceRequester(requesterSettings))
+            .WithStreamingPieceRequesterCreator(() => new FastStreamingPieceRequester());
+
+        _engine = new ClientEngine(settings, factories);
     }
 
     private static TorrentSettings CreateHighSpeedTorrentSettings() => new TorrentSettingsBuilder
     {
         AllowDht = true,
         AllowPeerExchange = true,
-        MaximumConnections = 150,
+        MaximumConnections = 350,
         MaximumDownloadRate = 0,
         MaximumUploadRate = 0,
-        UploadSlots = 16
+        UploadSlots = 24
     }.ToSettings();
 
-    private static MagnetLink EnrichMagnetTrackers(MagnetLink magnet)
+    private static List<string> CollectAllTrackerUrls(MagnetLink magnet)
     {
-        var merged = new List<string>(magnet.AnnounceUrls ?? Array.Empty<string>());
-        var seen = new HashSet<string>(merged, StringComparer.OrdinalIgnoreCase);
-        foreach (var tr in SearchService.DefaultTrackers)
+        var merged = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (magnet.AnnounceUrls != null)
+        {
+            foreach (var tr in magnet.AnnounceUrls)
+            {
+                if (!string.IsNullOrWhiteSpace(tr) && seen.Add(tr.Trim()))
+                    merged.Add(tr.Trim());
+            }
+        }
+        foreach (var tr in SearchService.AllPublicTrackers)
         {
             if (seen.Add(tr)) merged.Add(tr);
         }
-        return new MagnetLink(magnet.InfoHashes, magnet.Name, merged, magnet.Webseeds, magnet.Size);
+        return merged;
     }
+
+    private static MagnetLink CreateSeedMagnet(MagnetLink magnet, List<string> allTrackers)
+    {
+        // Put only the first tracker into MagnetLink Tier[0]; remaining trackers are added
+        // individually via AddTrackerAsync so MonoTorrent announces to every tier concurrently.
+        var initialTier = allTrackers.Count > 0 ? new[] { allTrackers[0] } : Array.Empty<string>();
+        return new MagnetLink(magnet.InfoHashes, magnet.Name, initialTier, magnet.Webseeds, magnet.Size);
+    }
+
+    private static async Task AttachAllTrackerTiersAsync(TorrentManager manager, List<string> trackers)
+    {
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tier in manager.TrackerManager.Tiers)
+        {
+            foreach (var t in tier.Trackers)
+                existing.Add(t.Uri.AbsoluteUri);
+        }
+
+        foreach (var raw in trackers)
+        {
+            if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri)) continue;
+            if (!existing.Add(uri.AbsoluteUri)) continue;
+            try
+            {
+                await manager.TrackerManager.AddTrackerAsync(uri).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Ignore unsupported tracker URI schemes
+            }
+        }
+    }
+
+    public int GetTrackerTierCount(string id) =>
+        _downloadManagers.TryGetValue(id, out var mgr) ? mgr.TrackerManager.Tiers.Count : 0;
 
     public static bool IsStreamableMediaFile(string fileName)
         => MediaExtensions.Contains(Path.GetExtension(fileName ?? string.Empty));
@@ -275,13 +338,16 @@ public sealed class TorrentEngineService : IAsyncDisposable
         string saveDirectory,
         bool startImmediately)
     {
-        var enriched = EnrichMagnetTrackers(magnet);
-        var manager = FindManagerByInfoHashes(enriched.InfoHashes);
+        var allTrackers = CollectAllTrackerUrls(magnet);
+        var seedMagnet = CreateSeedMagnet(magnet, allTrackers);
+        var fullEnriched = new MagnetLink(magnet.InfoHashes, magnet.Name, allTrackers, magnet.Webseeds, magnet.Size);
+        var manager = FindManagerByInfoHashes(seedMagnet.InfoHashes);
         if (manager == null)
         {
-            manager = await _engine.AddAsync(enriched, saveDirectory, CreateHighSpeedTorrentSettings());
+            manager = await _engine.AddAsync(seedMagnet, saveDirectory, CreateHighSpeedTorrentSettings());
         }
 
+        await AttachAllTrackerTiersAsync(manager, allTrackers);
         _downloadManagers[id] = manager;
 
         var existingVm = Downloads.FirstOrDefault(d => d.Id == id);
@@ -291,7 +357,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
             {
                 Id = id,
                 Name = displayName,
-                MagnetUri = enriched.ToV1String(),
+                MagnetUri = fullEnriched.ToV1String(),
                 SaveDirectory = saveDirectory,
                 StateText = startImmediately ? "Starting" : "Paused",
                 IsPaused = !startImmediately
@@ -302,6 +368,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
         if (startImmediately && manager.State is TorrentState.Stopped or TorrentState.Paused)
         {
             await manager.StartAsync();
+            _ = manager.TrackerManager.AnnounceAsync(CancellationToken.None);
             _ = manager.DhtAnnounceAsync();
             _ = manager.LocalPeerAnnounceAsync();
         }
@@ -331,6 +398,9 @@ public sealed class TorrentEngineService : IAsyncDisposable
         _pausedDownloadIds.Remove(id);
         if (!_downloadManagers.TryGetValue(id, out var manager)) return;
         await manager.StartAsync();
+        _ = manager.TrackerManager.AnnounceAsync(CancellationToken.None);
+        _ = manager.DhtAnnounceAsync();
+        _ = manager.LocalPeerAnnounceAsync();
         var vm = Downloads.FirstOrDefault(d => d.Id == id);
         if (vm != null)
         {
@@ -436,14 +506,17 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 var dir = Path.Combine(_streamTempRoot, $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{infoHex[..8]}");
                 Directory.CreateDirectory(dir);
                 _tempStreamDir = dir;
-                var enriched = EnrichMagnetTrackers(magnet);
-                manager = await _engine.AddAsync(enriched, dir, CreateHighSpeedTorrentSettings());
+                var allTrackers = CollectAllTrackerUrls(magnet);
+                var seedMagnet = CreateSeedMagnet(magnet, allTrackers);
+                manager = await _engine.AddAsync(seedMagnet, dir, CreateHighSpeedTorrentSettings());
+                await AttachAllTrackerTiersAsync(manager, allTrackers);
                 requester = new FastStreamingPieceRequester();
                 _streamRequesters[infoHex] = requester;
                 await manager.ChangePickerAsync(requester);
                 _tempStreamManager = manager;
                 isTemp = true;
                 await manager.StartAsync();
+                _ = manager.TrackerManager.AnnounceAsync(CancellationToken.None);
                 _ = manager.DhtAnnounceAsync();
                 _ = manager.LocalPeerAnnounceAsync();
             }
@@ -675,6 +748,19 @@ public sealed class TorrentEngineService : IAsyncDisposable
         {
             PostOnUiThread(() =>
             {
+                _pollTickCount++;
+                var shouldReannounce = _pollTickCount % 60 == 0;
+                foreach (var mgr in _engine.Torrents)
+                {
+                    if (shouldReannounce && !mgr.Complete && mgr.OpenConnections < 80 &&
+                        mgr.State is TorrentState.Downloading or TorrentState.Metadata or TorrentState.FetchingHashes)
+                    {
+                        _ = mgr.TrackerManager.AnnounceAsync(CancellationToken.None);
+                        _ = mgr.DhtAnnounceAsync();
+                        _ = mgr.LocalPeerAnnounceAsync();
+                    }
+                }
+
                 foreach (var vm in Downloads)
                 {
                     if (!_downloadManagers.TryGetValue(vm.Id, out var mgr)) continue;

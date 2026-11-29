@@ -34,10 +34,39 @@ public sealed partial class SearchService
         "udp://p4p.arenabg.com:1337/announce",
         "udp://tracker.bittor.pw:1337/announce",
         "udp://tracker.dler.org:6969/announce",
-        "udp://tracker.tiny-vps.com:6969/announce",
-        "udp://tracker.moeking.me:6969/announce",
-        "https://tracker.tamersunion.org:443/announce",
+        "udp://tracker.theoks.net:6969/announce",
+        "udp://tracker.filemail.com:6969/announce",
+        "udp://tracker.qu.ax:6969/announce",
+        "http://tracker.opentrackr.org:1337/announce",
         "https://tracker.opentrackr.org:443/announce"
+    ];
+
+    public static readonly string[] AllPublicTrackers =
+    [
+        .. DefaultTrackers,
+        "udp://tracker.dump.cl:6969/announce",
+        "udp://tracker.skyts.net:6969/announce",
+        "udp://tracker1.bt.moack.co.kr:80/announce",
+        "udp://retracker01-msk-virt.corbina.net:80/announce",
+        "udp://bittorrent-tracker.e-n-c-r-y-p-t.net:1337/announce",
+        "udp://tracker.fnix.net:6969/announce",
+        "udp://tracker.tryhackx.org:6969/announce",
+        "udp://isk.richardsw.club:6969/announce",
+        "udp://martin-gebhardt.eu:25/announce",
+        "udp://ns-1.x-fins.com:6969/announce",
+        "udp://leet-tracker.moe:1337/announce",
+        "udp://t.overflow.biz:6969/announce",
+        "udp://bandito.byterev.net:6969/announce",
+        "udp://wepzone.net:6969/announce",
+        "udp://tracker.therarbg.to:6969/announce",
+        "udp://tracker.tvunderground.org.ru:3218/announce",
+        "udp://bt.ktrackers.com:6666/announce",
+        "http://tracker.bt4g.com:2095/announce",
+        "http://tracker.files.fm:6969/announce",
+        "https://tracker.renfei.net:443/announce",
+        "http://tracker.mywaifu.best:6969/announce",
+        "http://bt1.archive.org:6969/announce",
+        "http://bt2.archive.org:6969/announce"
     ];
 
     private static readonly HashSet<string> AllowedMagnetHosts = new(StringComparer.OrdinalIgnoreCase)

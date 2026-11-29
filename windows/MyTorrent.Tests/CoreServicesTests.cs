@@ -83,6 +83,11 @@ public class CoreServicesTests
             Assert.NotNull(vm);
             Assert.Equal("Big Buck Bunny Test", vm.Name);
             Assert.True(engine.HasActiveDownloads);
+            Assert.True(engine.GetTrackerTierCount(vm.Id) >= 35);
+            Assert.Equal(800, engine.EngineSettings.MaximumConnections);
+            Assert.Equal(80, engine.EngineSettings.MaximumHalfOpenConnections);
+            Assert.Equal(256 * 1024 * 1024, engine.EngineSettings.DiskCacheBytes);
+            Assert.Equal(MonoTorrent.PieceWriter.CachePolicy.ReadsAndWrites, engine.EngineSettings.DiskCachePolicy);
 
             await engine.PauseAllActiveDownloadsAsync();
             Assert.True(vm.IsPaused);
