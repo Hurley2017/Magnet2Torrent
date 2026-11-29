@@ -171,4 +171,126 @@ public class CoreServicesTests
         thread.Join();
         Assert.Null(uiException);
     }
+
+    [Fact]
+    public void SpeedTierCategorization_UsesTrackersAndSeedersAcrossThreeCategories()
+    {
+        var fastMagnet = SearchService.BuildMagnet("1111111111111111111111111111111111111111", "Fast Movie");
+        var singleTrackerMagnet = "magnet:?xt=urn:btih:2222222222222222222222222222222222222222&dn=Mod&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce";
+
+        var fastItem = new TorrentResult { Id = "f", Title = "Fast", Seeds = 85, Peers = 12, Magnet = fastMagnet };
+        var moderateBySingleTracker = new TorrentResult { Id = "m1", Title = "ModSingle", Seeds = 75, Peers = 10, Magnet = singleTrackerMagnet };
+        var moderateByMidSeeds = new TorrentResult { Id = "m2", Title = "ModMid", Seeds = 18, Peers = 6, Magnet = fastMagnet };
+        var moderatePending = new TorrentResult { Id = "m3", Title = "Pending1337x", Seeds = 50, Peers = 5, Magnet = null };
+        var slowLowSeeds = new TorrentResult { Id = "s1", Title = "SlowLow", Seeds = 2, Peers = 10, Magnet = fastMagnet };
+        var slowZeroSeeds = new TorrentResult { Id = "s2", Title = "SlowZero", Seeds = 0, Peers = 0, Magnet = fastMagnet };
+
+        SearchService.PartitionAndSortResults(
+            [fastItem, moderateBySingleTracker, moderateByMidSeeds, moderatePending, slowLowSeeds, slowZeroSeeds],
+            media: null);
+
+        Assert.Equal(TorrentSpeedTier.Fast, fastItem.SpeedTier);
+        Assert.Equal("Speed: Fast", fastItem.SpeedBadgeText);
+        Assert.True(fastItem.TrackerCount >= 5);
+
+        Assert.Equal(TorrentSpeedTier.Moderate, moderateBySingleTracker.SpeedTier);
+        Assert.Equal(1, moderateBySingleTracker.TrackerCount);
+        Assert.Equal(TorrentSpeedTier.Moderate, moderateByMidSeeds.SpeedTier);
+        Assert.Equal(TorrentSpeedTier.Moderate, moderatePending.SpeedTier);
+
+        Assert.Equal(TorrentSpeedTier.Slow, slowLowSeeds.SpeedTier);
+        Assert.Equal(TorrentSpeedTier.Slow, slowZeroSeeds.SpeedTier);
+        Assert.Equal("Speed: Slow", slowZeroSeeds.SpeedBadgeText);
+    }
+
+    [Fact]
+    public void PlayerWindow_SupportsKeyboardControlsAndIndependentCloseWithoutCrash()
+    {
+        Exception? uiException = null;
+        var thread = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                var app = System.Windows.Application.Current ?? new System.Windows.Application
+                {
+                    ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown
+                };
+                var dict = new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/Magnet2Torrent;component/Themes/DarkTheme.xaml", UriKind.Absolute)
+                };
+                if (app.Resources.MergedDictionaries.Count == 0)
+                    app.Resources.MergedDictionaries.Add(dict);
+
+                var stopCalled = false;
+                var playerWindow = new Magnet2Torrent.Views.PlayerWindow(() =>
+                {
+                    stopCalled = true;
+                    return Task.CompletedTask;
+                })
+                {
+                    ShowInTaskbar = false,
+                    Opacity = 0
+                };
+
+                playerWindow.Loaded += async (_, _) =>
+                {
+                    playerWindow.ShowConnecting("Independent Window Test");
+                    playerWindow.UpdateStreamStats("3.2 MB/s · Peers: 24", 65);
+                    await Task.Delay(100);
+
+                    var src = System.Windows.PresentationSource.FromVisual(playerWindow);
+                    Assert.NotNull(src);
+                    var dev = System.Windows.Input.Keyboard.PrimaryDevice;
+                    var ts = Environment.TickCount;
+
+                    // Toggle Fullscreen on via F routed through PlayerWindow PreviewKeyDown, then back via Escape
+                    var fKey = new System.Windows.Input.KeyEventArgs(dev, src, ts, System.Windows.Input.Key.F)
+                    {
+                        RoutedEvent = System.Windows.UIElement.PreviewKeyDownEvent
+                    };
+                    playerWindow.RaiseEvent(fKey);
+                    Assert.True(fKey.Handled);
+                    Assert.Equal(System.Windows.WindowStyle.None, playerWindow.WindowStyle);
+
+                    var escKey = new System.Windows.Input.KeyEventArgs(dev, src, ts, System.Windows.Input.Key.Escape)
+                    {
+                        RoutedEvent = System.Windows.UIElement.PreviewKeyDownEvent
+                    };
+                    playerWindow.EmbeddedPlayer.HandleHostKeyDown(escKey);
+                    Assert.True(escKey.Handled);
+                    Assert.NotEqual(System.Windows.WindowStyle.None, playerWindow.WindowStyle);
+
+                    // Space & Mute shortcut handling
+                    var mKey = new System.Windows.Input.KeyEventArgs(dev, src, ts, System.Windows.Input.Key.M)
+                    {
+                        RoutedEvent = System.Windows.UIElement.PreviewKeyDownEvent
+                    };
+                    playerWindow.EmbeddedPlayer.HandleHostKeyDown(mKey);
+                    Assert.True(mKey.Handled);
+
+                    // S closes player window cleanly
+                    var sKey = new System.Windows.Input.KeyEventArgs(dev, src, ts, System.Windows.Input.Key.S)
+                    {
+                        RoutedEvent = System.Windows.UIElement.PreviewKeyDownEvent
+                    };
+                    playerWindow.EmbeddedPlayer.HandleHostKeyDown(sKey);
+                    Assert.True(sKey.Handled);
+                };
+
+                playerWindow.Closed += (_, _) => System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+                playerWindow.Show();
+                System.Windows.Threading.Dispatcher.Run();
+                Assert.True(stopCalled);
+            }
+            catch (Exception ex)
+            {
+                uiException = ex;
+            }
+        });
+        thread.SetApartmentState(System.Threading.ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(uiException);
+    }
 }

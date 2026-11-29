@@ -9,6 +9,8 @@
             <!-- #01000000 keeps transparent overlay solid to Win32 hit-testing so controls never vanish permanently -->
             <Grid x:Name="OverlayRoot"
                   Background="#01000000"
+                  Focusable="True"
+                  PreviewKeyDown="OverlayRoot_PreviewKeyDown"
                   MouseMove="OverlayRoot_MouseMove"
                   MouseLeftButtonDown="OverlayRoot_MouseLeftButtonDown">
                 <Grid.RowDefinitions>
@@ -30,9 +32,11 @@
                         </Grid.ColumnDefinitions>
 
                         <Button Grid.Column="0"
-                                Content="← Back"
+                                Content="← Close"
+                                Focusable="False"
                                 Style="{StaticResource SecondaryButtonStyle}"
-                                Click="BackButton_Click" />
+                                Click="BackButton_Click"
+                                ToolTip="Close Player Window (S)" />
 
                         <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
                             <TextBlock x:Name="TitleText"
@@ -52,6 +56,7 @@
                         <Button x:Name="TopFullscreenBtn"
                                 Grid.Column="2"
                                 Content="Fullscreen"
+                                Focusable="False"
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 Click="FullscreenBtn_Click"
                                 ToolTip="Toggle Fullscreen (F / F11)" />
@@ -140,6 +145,7 @@
                                        VerticalAlignment="Center" Margin="0,0,10,0" />
                             <Slider x:Name="SeekSlider"
                                     Grid.Column="1"
+                                    Focusable="False"
                                     Minimum="0" Maximum="1000" Value="0"
                                     IsMoveToPointEnabled="True"
                                     PreviewMouseLeftButtonDown="SeekSlider_DragStart"
@@ -162,38 +168,38 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="PrevTrackBtn" Content="Prev" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
+                                <Button x:Name="PrevTrackBtn" Content="Prev" Focusable="False" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
                                         Click="PrevTrackBtn_Click" Margin="0,0,5,0" Visibility="Collapsed" ToolTip="Previous track" />
-                                <Button Content="-10s" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
+                                <Button Content="-10s" Focusable="False" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
                                         Click="SkipBackBtn_Click" Margin="0,0,5,0" ToolTip="Skip back 10s (Left Arrow)" />
-                                <Button x:Name="PlayPauseBtn" Content="Pause" Style="{StaticResource PrimaryRedButtonStyle}"
+                                <Button x:Name="PlayPauseBtn" Content="Pause" Focusable="False" Style="{StaticResource PrimaryRedButtonStyle}"
                                         MinWidth="76" Padding="12,6" Click="PlayPauseBtn_Click" Margin="0,0,5,0" ToolTip="Play / Pause (Space)" />
-                                <Button Content="+10s" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
+                                <Button Content="+10s" Focusable="False" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
                                         Click="SkipForward10Btn_Click" Margin="0,0,5,0" ToolTip="Skip forward 10s (Right Arrow)" />
-                                <Button x:Name="NextTrackBtn" Content="Next" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
+                                <Button x:Name="NextTrackBtn" Content="Next" Focusable="False" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
                                         Click="NextTrackBtn_Click" Margin="0,0,5,0" Visibility="Collapsed" ToolTip="Next track" />
-                                <Button Content="Stop" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
+                                <Button Content="Stop" Focusable="False" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
                                         Click="StopBtn_Click" ToolTip="Stop playback (S)" />
                             </StackPanel>
 
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="MuteBtn" Content="VOL 100%" Style="{StaticResource SecondaryButtonStyle}" Padding="8,5"
+                                <Button x:Name="MuteBtn" Content="VOL 100%" Focusable="False" Style="{StaticResource SecondaryButtonStyle}" Padding="8,5"
                                         Click="MuteBtn_Click" ToolTip="Mute (M) · Volume (Up/Down) · Brightness (Shift+Up/Down)" Margin="0,0,5,0" />
-                                <Slider x:Name="VolumeSlider" Width="80" Minimum="0" Maximum="150" Value="100"
+                                <Slider x:Name="VolumeSlider" Width="80" Focusable="False" Minimum="0" Maximum="150" Value="100"
                                         SmallChange="5" LargeChange="15"
                                         ValueChanged="VolumeSlider_ValueChanged" VerticalAlignment="Center" Margin="0,0,10,0" />
 
                                 <ComboBox x:Name="AudioTrackBox" Width="118" Style="{StaticResource DarkComboBoxStyle}"
-                                          SelectionChanged="AudioTrackBox_SelectionChanged" DisplayMemberPath="Name"
+                                          SelectionChanged="AudioTrackBox_SelectionChanged" DropDownClosed="TrackBox_DropDownClosed" DisplayMemberPath="Name"
                                           ToolTip="Audio Track (B)" Margin="0,0,8,0" />
 
                                 <ComboBox x:Name="SubtitleBox" Width="118" Style="{StaticResource DarkComboBoxStyle}"
-                                          SelectionChanged="SubtitleBox_SelectionChanged" DisplayMemberPath="Name"
+                                          SelectionChanged="SubtitleBox_SelectionChanged" DropDownClosed="TrackBox_DropDownClosed" DisplayMemberPath="Name"
                                           ToolTip="Subtitle Track (V)" Margin="0,0,4,0" />
-                                <Button Content="+" Style="{StaticResource SecondaryButtonStyle}" Padding="8,5"
+                                <Button Content="+" Focusable="False" Style="{StaticResource SecondaryButtonStyle}" Padding="8,5"
                                         Click="LoadSubBtn_Click" ToolTip="Load external subtitle file (.srt, .ass, .vtt)" Margin="0,0,8,0" />
 
-                                <Button x:Name="BottomFullscreenBtn" Content="[ ]" Style="{StaticResource SecondaryButtonStyle}" Padding="9,5"
+                                <Button x:Name="BottomFullscreenBtn" Content="[ ]" Focusable="False" Style="{StaticResource SecondaryButtonStyle}" Padding="9,5"
                                         Click="FullscreenBtn_Click" ToolTip="Fullscreen (F / F11)" />
                             </StackPanel>
                         </Grid>

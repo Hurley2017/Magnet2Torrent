@@ -39,13 +39,12 @@ public partial class MainWindow : Window
     private string? _pendingExternalMagnet;
     private CancellationTokenSource? _streamCts;
     private ActiveStreamHandle? _currentStream;
+    private PlayerWindow? _playerWindow;
+    private string? _activeStreamTitle;
     private bool _showingDownloads;
+    private bool _closedToTrayForPlayer;
     private bool _forceClosing;
     private bool _isShuttingDown;
-
-    private WindowStyle _savedWindowStyle = WindowStyle.SingleBorderWindow;
-    private WindowState _savedWindowState = WindowState.Normal;
-    private ResizeMode _savedResizeMode = ResizeMode.CanResize;
 
     public MainWindow(string? initialMagnet = null)
     {
@@ -56,6 +55,7 @@ public partial class MainWindow : Window
         _trayService = new SystemTrayService();
 
         _trayService.RestoreRequested += () => Dispatcher.BeginInvoke(RestoreFromTray);
+        _trayService.RestorePlayerRequested += () => Dispatcher.BeginInvoke(() => _playerWindow?.BringToFront());
         _trayService.PauseAllRequested += () => Dispatcher.BeginInvoke(async () =>
         {
             await _torrentEngine.PauseAllActiveDownloadsAsync();
@@ -63,31 +63,18 @@ public partial class MainWindow : Window
         });
         _trayService.ExitRequested += () => Dispatcher.BeginInvoke(async () => await ShutdownCompletelyAsync());
 
-        RosterItemsControl.ItemsSource = SearchService.Providers;
         DownloadsListControl.ItemsSource = _torrentEngine.Downloads;
         ((INotifyCollectionChanged)_torrentEngine.Downloads).CollectionChanged += (_, _) => UpdateDownloadsTabBadge();
         UpdateFolderDisplay();
 
-        _torrentEngine.ActiveStreamStatsUpdated += snap => PlayerView.UpdateStreamStats(snap.SpeedText, snap.BufferedPct);
+        _torrentEngine.ActiveStreamStatsUpdated += snap => Dispatcher.BeginInvoke(() =>
+            _playerWindow?.UpdateStreamStats(snap.SpeedText, snap.BufferedPct));
         _torrentEngine.EngineError += msg => Dispatcher.BeginInvoke(() => ShowAlert(msg));
-
-        PlayerView.CloseRequested += async () => await ClosePlayerViewAsync();
-        PlayerView.FullscreenChanged += SetFullscreenMode;
-        PlayerView.TrackSwitchRequested += async nextTrack => await SwitchStreamTrackAsync(nextTrack);
 
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
         SizeChanged += MainWindow_SizeChanged;
-        PreviewKeyDown += MainWindow_PreviewKeyDown;
-    }
-
-    private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (PlayerView.Visibility == Visibility.Visible)
-        {
-            PlayerView.HandleHostKeyDown(e);
-        }
     }
 
     [DllImport("dwmapi.dll")]
@@ -125,27 +112,24 @@ public partial class MainWindow : Window
     {
         if (_forceClosing) return;
 
-        e.Cancel = true;
-
-        // Always stop active video playback on close
-        if (PlayerView.Visibility == Visibility.Visible || _currentStream != null)
+        // Keep spawned video player alive and minimize main window to system tray while video is playing
+        if (_playerWindow != null)
         {
-            await ClosePlayerViewAsync();
-        }
-
-        // If downloads are active, hide to system tray instead of exiting
-        if (_torrentEngine.HasActiveDownloads)
-        {
+            e.Cancel = true;
+            _closedToTrayForPlayer = true;
             Hide();
-            _trayService.ShowInTray(_torrentEngine.ActiveDownloadCount, showBalloon: true);
+            _trayService.ShowInTrayForPlayer(_activeStreamTitle, _torrentEngine.ActiveDownloadCount, showBalloon: true);
             return;
         }
 
+        // Video player is not active: close cleanly without hiding to system tray
+        e.Cancel = true;
         await ShutdownCompletelyAsync();
     }
 
     public void RestoreFromTray()
     {
+        _closedToTrayForPlayer = false;
         _trayService.HideTrayIcon();
         Show();
         if (WindowState == WindowState.Minimized)
@@ -157,10 +141,11 @@ public partial class MainWindow : Window
     {
         if (_isShuttingDown) return;
         _isShuttingDown = true;
+        _closedToTrayForPlayer = false;
         try
         {
-            await ClosePlayerViewAsync();
-            PlayerView.Dispose();
+            await ClosePlayerWindowAsync();
+            await _torrentEngine.StopActiveStreamAsync();
             _trayService.Dispose();
             await _torrentEngine.DisposeAsync();
         }
@@ -663,17 +648,33 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            await ClosePlayerViewAsync();
+            await ClosePlayerWindowAsync();
         }
         catch (Exception ex)
         {
-            await ClosePlayerViewAsync();
+            await ClosePlayerWindowAsync();
             ShowAlert($"Stream error: {ex.Message}", item);
         }
         finally
         {
             btn.IsEnabled = true;
         }
+    }
+
+    private PlayerWindow EnsurePlayerWindow()
+    {
+        if (_playerWindow != null)
+        {
+            _playerWindow.BringToFront();
+            return _playerWindow;
+        }
+
+        var pw = new PlayerWindow(StopStreamForPlayerCloseAsync);
+        pw.TrackSwitchRequested += async nextTrack => await SwitchStreamTrackAsync(nextTrack);
+        pw.Closed += async (_, _) => await OnPlayerWindowClosedAsync(pw);
+        _playerWindow = pw;
+        pw.Show();
+        return pw;
     }
 
     private async Task StartStreamInBuiltInPlayerAsync(
@@ -687,7 +688,9 @@ public partial class MainWindow : Window
         _streamCts = new CancellationTokenSource();
         var ct = _streamCts.Token;
 
-        ShowPlayerView(title);
+        _activeStreamTitle = title;
+        var pw = EnsurePlayerWindow();
+        pw.ShowConnecting(title);
 
         var handle = await _torrentEngine.StartStreamAsync(
             magnetUri,
@@ -696,17 +699,21 @@ public partial class MainWindow : Window
             preferredFileIndex,
             ct);
 
-        if (ct.IsCancellationRequested) return;
+        if (ct.IsCancellationRequested || _playerWindow == null || !ReferenceEquals(_playerWindow, pw))
+        {
+            await _torrentEngine.StopActiveStreamAsync();
+            return;
+        }
 
         if (handle == null)
         {
-            await ClosePlayerViewAsync();
+            await ClosePlayerWindowAsync();
             ShowAlert("No streamable video or audio files found in this torrent — use Download instead.", sourceItem);
             return;
         }
 
         _currentStream = handle;
-        await PlayerView.PlayStreamAsync(
+        await pw.PlayStreamAsync(
             handle.Title,
             handle.StreamUri,
             handle.CurrentFile,
@@ -729,41 +736,35 @@ public partial class MainWindow : Window
         return Task.FromResult(ok == true ? picker.SelectedFile : null);
     }
 
-    private void ShowPlayerView(string title)
-    {
-        AppChromeGrid.Visibility = Visibility.Collapsed;
-        PlayerView.Visibility = Visibility.Visible;
-        PlayerView.ShowConnecting(title);
-    }
-
-    private async Task ClosePlayerViewAsync()
+    private async Task StopStreamForPlayerCloseAsync()
     {
         _streamCts?.Cancel();
-        PlayerView.ExitFullscreenIfNeeded();
         _currentStream = null;
-        PlayerView.Visibility = Visibility.Collapsed;
-        AppChromeGrid.Visibility = Visibility.Visible;
+        _activeStreamTitle = null;
         await _torrentEngine.StopActiveStreamAsync();
-        await PlayerView.StopPlaybackAsync();
     }
 
-    private void SetFullscreenMode(bool fullscreen)
+    private async Task OnPlayerWindowClosedAsync(PlayerWindow closedWindow)
     {
-        if (fullscreen)
+        if (ReferenceEquals(_playerWindow, closedWindow))
+            _playerWindow = null;
+
+        await StopStreamForPlayerCloseAsync();
+
+        if (_closedToTrayForPlayer && !_isShuttingDown)
         {
-            _savedWindowStyle = WindowStyle;
-            _savedWindowState = WindowState;
-            _savedResizeMode = ResizeMode;
-            WindowStyle = WindowStyle.None;
-            ResizeMode = ResizeMode.NoResize;
-            WindowState = WindowState.Normal;
-            WindowState = WindowState.Maximized;
+            await ShutdownCompletelyAsync();
         }
-        else
+    }
+
+    private async Task ClosePlayerWindowAsync()
+    {
+        await StopStreamForPlayerCloseAsync();
+        var pw = _playerWindow;
+        _playerWindow = null;
+        if (pw != null)
         {
-            ResizeMode = _savedResizeMode == 0 ? ResizeMode.CanResize : _savedResizeMode;
-            WindowStyle = _savedWindowStyle == 0 ? WindowStyle.SingleBorderWindow : _savedWindowStyle;
-            WindowState = _savedWindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
+            await pw.CloseAndWaitAsync();
         }
     }
 
@@ -833,11 +834,11 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            await ClosePlayerViewAsync();
+            await ClosePlayerWindowAsync();
         }
         catch (Exception ex)
         {
-            await ClosePlayerViewAsync();
+            await ClosePlayerWindowAsync();
             ShowAlert($"Stream error: {ex.Message}");
         }
     }
@@ -853,11 +854,11 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            await ClosePlayerViewAsync();
+            await ClosePlayerWindowAsync();
         }
         catch (Exception ex)
         {
-            await ClosePlayerViewAsync();
+            await ClosePlayerWindowAsync();
             ShowAlert($"Could not play downloaded item: {ex.Message}");
         }
     }

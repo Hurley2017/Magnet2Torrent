@@ -36,6 +36,13 @@ public sealed class ProviderStat
     };
 }
 
+public enum TorrentSpeedTier
+{
+    Slow,
+    Moderate,
+    Fast
+}
+
 public sealed class TorrentResult
 {
     public string Id { get; init; } = string.Empty;
@@ -49,6 +56,14 @@ public sealed class TorrentResult
     public string? Magnet { get; set; }
     public string? Desc { get; init; }
     public bool IsExactMatch { get; set; }
+
+    public int TrackerCount { get; set; }
+    public TorrentSpeedTier SpeedTier { get; set; } = TorrentSpeedTier.Slow;
+    public string SpeedBadgeText { get; set; } = "Speed: Slow";
+    public string SpeedBadgeTooltip { get; set; } = "Estimated download speed based on seeders and trackers";
+    public string SpeedBadgeBackground { get; set; } = "#2A0B0E";
+    public string SpeedBadgeBorder { get; set; } = "#991B1B";
+    public string SpeedBadgeForeground { get; set; } = "#FCA5A5";
 
     public string RankText { get; set; } = "01";
     public string MetaLine => string.IsNullOrWhiteSpace(Time)

@@ -42,6 +42,7 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
     private bool _disposed;
     private readonly object _vlcSync = new();
     private Task _pendingStopTask = Task.CompletedTask;
+    private Window? _hookedForegroundWindow;
     private int _desiredVolume = 100;
     private bool _desiredMute;
     private float _desiredBrightness = 1.0f;
@@ -106,9 +107,40 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
             OsdToast.Visibility = Visibility.Collapsed;
         };
 
-        Loaded += (_, _) => EnsureVlcInitialized();
+        Loaded += (_, _) =>
+        {
+            EnsureVlcInitialized();
+            AttachForegroundWindowKeys();
+            FocusPlayerSurface();
+        };
+        PreviewKeyDown += (_, e) => HandleHostKeyDown(e);
         SpinnerArc.RenderTransform = _spinnerTransform;
     }
+
+    public void FocusPlayerSurface()
+    {
+        if (_disposed) return;
+        OverlayRoot.Focus();
+        Keyboard.Focus(OverlayRoot);
+    }
+
+    private void AttachForegroundWindowKeys()
+    {
+        var fg = Window.GetWindow(OverlayRoot);
+        if (fg != null && !ReferenceEquals(fg, _hookedForegroundWindow))
+        {
+            if (_hookedForegroundWindow != null)
+                _hookedForegroundWindow.PreviewKeyDown -= ForegroundWindow_PreviewKeyDown;
+            _hookedForegroundWindow = fg;
+            _hookedForegroundWindow.PreviewKeyDown += ForegroundWindow_PreviewKeyDown;
+        }
+    }
+
+    private void ForegroundWindow_PreviewKeyDown(object sender, KeyEventArgs e) => HandleHostKeyDown(e);
+
+    private void OverlayRoot_PreviewKeyDown(object sender, KeyEventArgs e) => HandleHostKeyDown(e);
+
+    private void TrackBox_DropDownClosed(object? sender, EventArgs e) => FocusPlayerSurface();
 
     private void EnsureVlcInitialized()
     {
@@ -199,6 +231,8 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         if (_disposed) return;
 
         EnsureVlcInitialized();
+        AttachForegroundWindowKeys();
+        FocusPlayerSurface();
         if (_libVlc == null || _mediaPlayer == null) return;
 
         _playlist = playlist;
@@ -469,6 +503,7 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
 
     private void OverlayRoot_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        FocusPlayerSurface();
         WakeHud();
         if (e.ClickCount == 2)
         {
@@ -661,13 +696,15 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
 
     public void HandleHostKeyDown(KeyEventArgs e)
     {
+        if (e.Handled) return;
         if (AudioTrackBox.IsDropDownOpen || SubtitleBox.IsDropDownOpen)
             return;
 
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
 
-        switch (e.Key)
+        switch (key)
         {
             case Key.Space:
                 TogglePlayPause();
@@ -781,6 +818,11 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         _uiTimer.Stop();
         _hideHudTimer.Stop();
         _osdTimer.Stop();
+        if (_hookedForegroundWindow != null)
+        {
+            _hookedForegroundWindow.PreviewKeyDown -= ForegroundWindow_PreviewKeyDown;
+            _hookedForegroundWindow = null;
+        }
 
         Task pending;
         lock (_vlcSync)

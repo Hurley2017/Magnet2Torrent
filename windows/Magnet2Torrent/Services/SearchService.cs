@@ -837,8 +837,96 @@ public sealed partial class SearchService
         return true;
     }
 
+    public static int CountMagnetTrackers(string? magnetUri)
+    {
+        if (string.IsNullOrWhiteSpace(magnetUri)) return 0;
+        var qIdx = magnetUri.IndexOf('?');
+        if (qIdx < 0) return 0;
+
+        var trackers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var query = magnetUri[(qIdx + 1)..];
+        foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.StartsWith("tr=", StringComparison.OrdinalIgnoreCase) && part.Length > 3)
+            {
+                var tracker = Uri.UnescapeDataString(part[3..]).Trim();
+                if (!string.IsNullOrWhiteSpace(tracker))
+                    trackers.Add(tracker);
+            }
+        }
+        return trackers.Count;
+    }
+
+    public static TorrentSpeedTier EvaluateSpeedTier(int seeds, int peers, int trackerCount, bool hasDirectMagnet)
+    {
+        if (seeds <= 0)
+            return TorrentSpeedTier.Slow;
+
+        var crowded = peers > Math.Max(seeds * 5, 40);
+
+        if ((seeds >= 40 && trackerCount >= 5 && !crowded) ||
+            (seeds >= 100 && trackerCount >= 3))
+        {
+            return TorrentSpeedTier.Fast;
+        }
+
+        if ((seeds >= 10 && trackerCount >= 3) ||
+            (seeds >= 25 && (trackerCount >= 1 || !hasDirectMagnet)) ||
+            (seeds >= 5 && trackerCount >= 8 && !crowded))
+        {
+            return TorrentSpeedTier.Moderate;
+        }
+
+        return TorrentSpeedTier.Slow;
+    }
+
+    public static void ApplySpeedEstimate(TorrentResult item)
+    {
+        var hasDirectMagnet = !string.IsNullOrWhiteSpace(item.Magnet) &&
+                              item.Magnet.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase);
+        var trackerCount = CountMagnetTrackers(item.Magnet);
+        var tier = EvaluateSpeedTier(item.Seeds, item.Peers, trackerCount, hasDirectMagnet);
+
+        item.TrackerCount = trackerCount;
+        item.SpeedTier = tier;
+
+        var trackerLabel = hasDirectMagnet
+            ? $"{trackerCount} tracker{(trackerCount == 1 ? "" : "s")}"
+            : "trackers pending resolution";
+
+        switch (tier)
+        {
+            case TorrentSpeedTier.Fast:
+                item.SpeedBadgeText = "Speed: Fast";
+                item.SpeedBadgeBackground = "#052E16";
+                item.SpeedBadgeBorder = "#15803D";
+                item.SpeedBadgeForeground = "#4ADE80";
+                item.SpeedBadgeTooltip = $"{item.Seeds} seeds · {trackerLabel} — Expected fast download";
+                break;
+
+            case TorrentSpeedTier.Moderate:
+                item.SpeedBadgeText = "Speed: Moderate";
+                item.SpeedBadgeBackground = "#2B1803";
+                item.SpeedBadgeBorder = "#B45309";
+                item.SpeedBadgeForeground = "#FCD34D";
+                item.SpeedBadgeTooltip = $"{item.Seeds} seeds · {trackerLabel} — Expected moderate speed";
+                break;
+
+            default:
+                item.SpeedBadgeText = "Speed: Slow";
+                item.SpeedBadgeBackground = "#2A0B0E";
+                item.SpeedBadgeBorder = "#991B1B";
+                item.SpeedBadgeForeground = "#FCA5A5";
+                item.SpeedBadgeTooltip = $"{item.Seeds} seeds · {trackerLabel} — Expected slow speed";
+                break;
+        }
+    }
+
     public static List<TorrentResult> PartitionAndSortResults(List<TorrentResult> sortedBySeeds, MediaMetadata? media)
     {
+        foreach (var item in sortedBySeeds)
+            ApplySpeedEstimate(item);
+
         if (media == null)
             return sortedBySeeds.Take(60).ToList();
 

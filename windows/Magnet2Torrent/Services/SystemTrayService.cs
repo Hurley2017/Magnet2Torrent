@@ -8,10 +8,12 @@ namespace Magnet2Torrent.Services;
 public sealed class SystemTrayService : IDisposable
 {
     private readonly WinForms.NotifyIcon _notifyIcon;
+    private readonly WinForms.ToolStripMenuItem _showPlayerItem;
     private readonly WinForms.ToolStripMenuItem _pauseItem;
     private readonly Drawing.Icon? _ownedIcon;
 
     public event Action? RestoreRequested;
+    public event Action? RestorePlayerRequested;
     public event Action? PauseAllRequested;
     public event Action? ExitRequested;
 
@@ -21,13 +23,17 @@ public sealed class SystemTrayService : IDisposable
         var openItem = new WinForms.ToolStripMenuItem("Open Magnet2Torrent");
         openItem.Click += (_, _) => RestoreRequested?.Invoke();
 
+        _showPlayerItem = new WinForms.ToolStripMenuItem("Show Video Player");
+        _showPlayerItem.Click += (_, _) => RestorePlayerRequested?.Invoke();
+
         _pauseItem = new WinForms.ToolStripMenuItem("Pause Active Downloads");
         _pauseItem.Click += (_, _) => PauseAllRequested?.Invoke();
 
-        var exitItem = new WinForms.ToolStripMenuItem("Exit Completely");
+        var exitItem = new WinForms.ToolStripMenuItem("Exit App & Stop Player");
         exitItem.Click += (_, _) => ExitRequested?.Invoke();
 
         menu.Items.Add(openItem);
+        menu.Items.Add(_showPlayerItem);
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add(exitItem);
@@ -67,12 +73,13 @@ public sealed class SystemTrayService : IDisposable
         return null;
     }
 
-    public void ShowInTray(int activeDownloadsCount, bool showBalloon = true)
+    public void ShowInTrayForPlayer(string? streamTitle, int activeDownloadsCount, bool showBalloon = true)
     {
-        var tip = activeDownloadsCount == 1
-            ? "Magnet2Torrent — Downloading 1 torrent in background"
-            : $"Magnet2Torrent — Downloading {activeDownloadsCount} torrents in background";
-        _notifyIcon.Text = tip.Length > 63 ? tip[..63] : tip;
+        var label = string.IsNullOrWhiteSpace(streamTitle)
+            ? "Magnet2Torrent — Playing video"
+            : $"Playing: {streamTitle}";
+        _notifyIcon.Text = label.Length > 63 ? label[..63] : label;
+        _showPlayerItem.Enabled = true;
         _pauseItem.Enabled = activeDownloadsCount > 0;
         _notifyIcon.Visible = true;
 
@@ -80,8 +87,8 @@ public sealed class SystemTrayService : IDisposable
         {
             _notifyIcon.ShowBalloonTip(
                 2500,
-                "Magnet2Torrent still running",
-                $"{activeDownloadsCount} download(s) continuing in the background. Click the tray icon to reopen.",
+                "Magnet2Torrent minimized to tray",
+                "Video playback continues in the player window. Click tray icon to reopen Magnet2Torrent.",
                 WinForms.ToolTipIcon.Info);
         }
     }
@@ -89,10 +96,6 @@ public sealed class SystemTrayService : IDisposable
     public void UpdateDownloadCount(int activeDownloadsCount)
     {
         if (!_notifyIcon.Visible) return;
-        var tip = activeDownloadsCount > 0
-            ? $"Magnet2Torrent — {activeDownloadsCount} active download(s)"
-            : "Magnet2Torrent — Downloads complete";
-        _notifyIcon.Text = tip.Length > 63 ? tip[..63] : tip;
         _pauseItem.Enabled = activeDownloadsCount > 0;
     }
 
