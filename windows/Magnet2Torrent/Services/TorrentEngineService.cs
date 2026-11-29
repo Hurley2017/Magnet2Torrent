@@ -1,0 +1,659 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Magnet2Torrent.Models;
+using MonoTorrent;
+using MonoTorrent.Client;
+using MonoTorrent.Streaming;
+
+namespace Magnet2Torrent.Services;
+
+public sealed record ActiveStreamHandle(
+    string Title,
+    string StreamUri,
+    MediaFileOption CurrentFile,
+    IReadOnlyList<MediaFileOption> Playlist,
+    IReadOnlyList<string> SubtitleUris,
+    TorrentManager Manager,
+    bool IsTemporaryStream);
+
+public sealed record StreamStatsSnapshot(
+    string StateLabel,
+    string SpeedText,
+    int Peers,
+    double BufferedPct);
+
+public sealed class TorrentEngineService : IAsyncDisposable
+{
+    private static readonly HashSet<string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts", ".wmv", ".mpg", ".mpeg", ".flv", ".3gp", ".ogv",
+        ".mp3", ".flac", ".aac", ".m4a", ".opus", ".wav"
+    };
+
+    private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts", ".wmv", ".mpg", ".mpeg", ".flv", ".3gp", ".ogv"
+    };
+
+    private static readonly HashSet<string> SubtitleExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".srt", ".ass", ".ssa", ".vtt", ".sub"
+    };
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    private readonly string _appDataDir;
+    private readonly string _downloadsManifestPath;
+    private readonly string _streamTempRoot;
+    private readonly ClientEngine _engine;
+    private readonly Dictionary<string, TorrentManager> _downloadManagers = new(StringComparer.Ordinal);
+    private readonly List<IHttpStream> _activeHttpStreams = new();
+    private readonly SemaphoreSlim _streamLock = new(1, 1);
+
+    private TorrentManager? _tempStreamManager;
+    private string? _tempStreamDir;
+    private Timer? _pollTimer;
+
+    public ObservableCollection<DownloadItemViewModel> Downloads { get; } = new();
+    public string ActiveStreamTitle { get; private set; } = string.Empty;
+
+    public event Action<StreamStatsSnapshot>? ActiveStreamStatsUpdated;
+    public event Action<string>? EngineError;
+
+    public TorrentEngineService(SettingsService settingsService)
+    {
+        _appDataDir = settingsService.AppDataDirectory;
+        _downloadsManifestPath = Path.Combine(_appDataDir, "downloads.json");
+        _streamTempRoot = Path.Combine(Path.GetTempPath(), "Magnet2Torrent-Streams");
+        Directory.CreateDirectory(_streamTempRoot);
+
+        var httpPort = AllocateLoopbackPort();
+        var cacheDir = Path.Combine(_appDataDir, "cache");
+        Directory.CreateDirectory(cacheDir);
+
+        var settings = new EngineSettingsBuilder
+        {
+            CacheDirectory = cacheDir,
+            AllowLocalPeerDiscovery = true,
+            AllowPortForwarding = true,
+            AutoSaveLoadDhtCache = true,
+            AutoSaveLoadFastResume = true,
+            AutoSaveLoadMagnetLinkMetadata = true,
+            HttpStreamingPrefix = $"http://127.0.0.1:{httpPort}/",
+            MaximumConnections = 80
+        }.ToSettings();
+
+        _engine = new ClientEngine(settings);
+    }
+
+    public static bool IsStreamableMediaFile(string fileName)
+        => MediaExtensions.Contains(Path.GetExtension(fileName ?? string.Empty));
+
+    public static bool IsVideoFile(string fileName)
+        => VideoExtensions.Contains(Path.GetExtension(fileName ?? string.Empty));
+
+    public static bool IsSubtitleFile(string fileName)
+        => SubtitleExtensions.Contains(Path.GetExtension(fileName ?? string.Empty));
+
+    private static int AllocateLoopbackPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    public async Task InitializeAsync()
+    {
+        await RestoreDownloadsAsync();
+        _pollTimer = new Timer(_ => PollStatsSafe(), null, TimeSpan.FromMilliseconds(800), TimeSpan.FromMilliseconds(900));
+    }
+
+    private async Task RestoreDownloadsAsync()
+    {
+        if (!File.Exists(_downloadsManifestPath)) return;
+        List<PersistedDownloadEntry>? entries = null;
+        try
+        {
+            var json = await File.ReadAllTextAsync(_downloadsManifestPath);
+            entries = JsonSerializer.Deserialize<List<PersistedDownloadEntry>>(json, JsonOptions);
+        }
+        catch
+        {
+            return;
+        }
+
+        if (entries == null || entries.Count == 0) return;
+
+        foreach (var entry in entries)
+        {
+            if (string.IsNullOrWhiteSpace(entry.MagnetUri) || !MagnetLink.TryParse(entry.MagnetUri, out var magnet))
+                continue;
+
+            try
+            {
+                Directory.CreateDirectory(entry.SaveDirectory);
+                var manager = await AddDownloadInternalAsync(magnet, entry.Id, entry.Name, entry.SaveDirectory, startImmediately: !entry.Paused);
+                if (entry.Paused)
+                {
+                    var vm = Downloads.FirstOrDefault(d => d.Id == entry.Id);
+                    if (vm != null)
+                    {
+                        vm.IsPaused = true;
+                        vm.StateText = "Paused";
+                    }
+                }
+                _ = manager;
+            }
+            catch
+            {
+                // Skip invalid restored entries without blocking startup
+            }
+        }
+    }
+
+    private void SaveDownloadsManifest()
+    {
+        try
+        {
+            var list = Downloads.Select(d => new PersistedDownloadEntry
+            {
+                Id = d.Id,
+                Name = d.Name,
+                MagnetUri = d.MagnetUri,
+                SaveDirectory = d.SaveDirectory,
+                Paused = d.IsPaused
+            }).ToList();
+
+            var json = JsonSerializer.Serialize(list, JsonOptions);
+            File.WriteAllText(_downloadsManifestPath, json);
+        }
+        catch
+        {
+            // Non-fatal persistence warning
+        }
+    }
+
+    private static void RunOnUiThread(Action action)
+    {
+        var dispatcher = App.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.CheckAccess())
+            action();
+        else
+            dispatcher.Invoke(action);
+    }
+
+    private static void PostOnUiThread(Action action)
+    {
+        var dispatcher = App.Current?.Dispatcher;
+        if (dispatcher == null)
+            action();
+        else
+            dispatcher.BeginInvoke(action);
+    }
+
+    private TorrentManager? FindManagerByInfoHashes(InfoHashes hashes)
+    {
+        var hex = hashes.V1OrV2.ToHex();
+        return _engine.Torrents.FirstOrDefault(t => string.Equals(t.InfoHashes.V1OrV2.ToHex(), hex, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public async Task<DownloadItemViewModel> StartDownloadAsync(string magnetUri, string? title, string saveDirectory)
+    {
+        if (!MagnetLink.TryParse(magnetUri, out var magnet))
+            throw new ArgumentException("Invalid magnet:? URI.");
+
+        var infoHex = magnet.InfoHashes.V1OrV2.ToHex();
+        var existingVm = Downloads.FirstOrDefault(d => d.Id.Equals(infoHex, StringComparison.OrdinalIgnoreCase));
+        if (existingVm != null)
+        {
+            if (existingVm.IsPaused)
+                await ResumeDownloadAsync(existingVm.Id);
+            return existingVm;
+        }
+
+        // If the same torrent is currently open as a temporary stream, close temp stream cleanly first
+        if (_tempStreamManager != null &&
+            string.Equals(_tempStreamManager.InfoHashes.V1OrV2.ToHex(), infoHex, StringComparison.OrdinalIgnoreCase))
+        {
+            await StopActiveStreamAsync();
+        }
+
+        Directory.CreateDirectory(saveDirectory);
+        var displayName = !string.IsNullOrWhiteSpace(title)
+            ? title!
+            : (!string.IsNullOrWhiteSpace(magnet.Name) ? magnet.Name : infoHex);
+
+        await AddDownloadInternalAsync(magnet, infoHex, displayName, saveDirectory, startImmediately: true);
+        SaveDownloadsManifest();
+        return Downloads.First(d => d.Id == infoHex);
+    }
+
+    private async Task<TorrentManager> AddDownloadInternalAsync(
+        MagnetLink magnet,
+        string id,
+        string displayName,
+        string saveDirectory,
+        bool startImmediately)
+    {
+        var manager = FindManagerByInfoHashes(magnet.InfoHashes);
+        if (manager == null)
+        {
+            manager = await _engine.AddStreamingAsync(magnet, saveDirectory);
+        }
+
+        _downloadManagers[id] = manager;
+
+        var existingVm = Downloads.FirstOrDefault(d => d.Id == id);
+        if (existingVm == null)
+        {
+            var vm = new DownloadItemViewModel
+            {
+                Id = id,
+                Name = displayName,
+                MagnetUri = magnet.ToV1String(),
+                SaveDirectory = saveDirectory,
+                StateText = startImmediately ? "Starting" : "Paused",
+                IsPaused = !startImmediately
+            };
+            RunOnUiThread(() => Downloads.Insert(0, vm));
+        }
+
+        if (startImmediately && manager.State is TorrentState.Stopped or TorrentState.Paused)
+        {
+            await manager.StartAsync();
+        }
+
+        return manager;
+    }
+
+    public async Task PauseDownloadAsync(string id)
+    {
+        if (!_downloadManagers.TryGetValue(id, out var manager)) return;
+        await manager.PauseAsync();
+        var vm = Downloads.FirstOrDefault(d => d.Id == id);
+        if (vm != null)
+        {
+            vm.IsPaused = true;
+            vm.StateText = "Paused";
+        }
+        SaveDownloadsManifest();
+    }
+
+    public async Task ResumeDownloadAsync(string id)
+    {
+        if (!_downloadManagers.TryGetValue(id, out var manager)) return;
+        await manager.StartAsync();
+        var vm = Downloads.FirstOrDefault(d => d.Id == id);
+        if (vm != null)
+        {
+            vm.IsPaused = false;
+            vm.StateText = "Resuming";
+        }
+        SaveDownloadsManifest();
+    }
+
+    public async Task RemoveDownloadAsync(string id, bool deleteData)
+    {
+        if (_downloadManagers.TryGetValue(id, out var manager))
+        {
+            try
+            {
+                await manager.StopAsync();
+                await _engine.RemoveAsync(
+                    manager,
+                    deleteData ? RemoveMode.CacheDataAndDownloadedData : RemoveMode.CacheDataOnly);
+            }
+            catch (Exception ex)
+            {
+                EngineError?.Invoke($"Could not remove download cleanly: {ex.Message}");
+            }
+            _downloadManagers.Remove(id);
+        }
+
+        var vm = Downloads.FirstOrDefault(d => d.Id == id);
+        if (vm != null)
+        {
+            RunOnUiThread(() => Downloads.Remove(vm));
+        }
+        SaveDownloadsManifest();
+    }
+
+    public async Task<ActiveStreamHandle?> StartStreamAsync(
+        string magnetUri,
+        string? title,
+        Func<IReadOnlyList<MediaFileOption>, Task<MediaFileOption?>> pickMediaFile,
+        int? preferredFileIndex = null,
+        CancellationToken ct = default)
+    {
+        if (!MagnetLink.TryParse(magnetUri, out var magnet))
+            throw new ArgumentException("Invalid magnet:? URI.");
+
+        await _streamLock.WaitAsync(ct);
+        try
+        {
+            await DisposeHttpStreamsOnlyAsync();
+
+            var infoHex = magnet.InfoHashes.V1OrV2.ToHex();
+            var existingDownload = _downloadManagers.Values.FirstOrDefault(
+                m => string.Equals(m.InfoHashes.V1OrV2.ToHex(), infoHex, StringComparison.OrdinalIgnoreCase));
+
+            TorrentManager manager;
+            bool isTemp = false;
+
+            if (existingDownload != null)
+            {
+                if (_tempStreamManager != null && _tempStreamManager != existingDownload)
+                    await DisposeTempStreamManagerAsync();
+
+                manager = existingDownload;
+                if (manager.State is TorrentState.Stopped or TorrentState.Paused)
+                    await manager.StartAsync();
+            }
+            else if (_tempStreamManager != null &&
+                     string.Equals(_tempStreamManager.InfoHashes.V1OrV2.ToHex(), infoHex, StringComparison.OrdinalIgnoreCase))
+            {
+                manager = _tempStreamManager;
+                isTemp = true;
+                if (manager.State is TorrentState.Stopped or TorrentState.Paused)
+                    await manager.StartAsync();
+            }
+            else
+            {
+                await DisposeTempStreamManagerAsync();
+                var dir = Path.Combine(_streamTempRoot, $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{infoHex[..8]}");
+                Directory.CreateDirectory(dir);
+                _tempStreamDir = dir;
+                manager = await _engine.AddStreamingAsync(magnet, dir);
+                _tempStreamManager = manager;
+                isTemp = true;
+                await manager.StartAsync();
+            }
+
+            if (!manager.HasMetadata)
+            {
+                await manager.WaitForMetadataAsync(ct);
+            }
+
+            var indexedFiles = manager.Files
+                .Select((f, idx) => (File: f, Index: idx))
+                .ToList();
+
+            var mediaOptions = indexedFiles
+                .Where(x => IsStreamableMediaFile(x.File.Path))
+                .OrderByDescending(x => IsVideoFile(x.File.Path))
+                .ThenByDescending(x => x.File.Length)
+                .Select(x => new MediaFileOption
+                {
+                    FileIndex = x.Index,
+                    Name = Path.GetFileName(x.File.Path),
+                    RelativePath = x.File.Path.Replace('\\', '/'),
+                    Length = x.File.Length,
+                    SizeFormatted = SearchService.HumanizeSize(x.File.Length),
+                    IsVideo = IsVideoFile(x.File.Path)
+                })
+                .ToList();
+
+            if (mediaOptions.Count == 0)
+            {
+                if (isTemp) await DisposeTempStreamManagerAsync();
+                return null;
+            }
+
+            MediaFileOption? chosenOption;
+            if (preferredFileIndex.HasValue)
+            {
+                chosenOption = mediaOptions.FirstOrDefault(m => m.FileIndex == preferredFileIndex.Value) ?? mediaOptions[0];
+            }
+            else if (mediaOptions.Count == 1)
+            {
+                chosenOption = mediaOptions[0];
+            }
+            else
+            {
+                chosenOption = await pickMediaFile(mediaOptions);
+                if (chosenOption == null)
+                {
+                    if (isTemp) await DisposeTempStreamManagerAsync();
+                    throw new OperationCanceledException();
+                }
+            }
+
+            var targetFile = manager.Files[chosenOption.FileIndex];
+            if (isTemp)
+            {
+                foreach (var entry in indexedFiles)
+                {
+                    if (entry.Index == chosenOption.FileIndex)
+                        await manager.SetFilePriorityAsync(entry.File, Priority.Highest);
+                    else if (IsSubtitleFile(entry.File.Path) && entry.File.Length <= 2_000_000)
+                        await manager.SetFilePriorityAsync(entry.File, Priority.High);
+                    else
+                        await manager.SetFilePriorityAsync(entry.File, Priority.DoNotDownload);
+                }
+            }
+            else
+            {
+                await manager.SetFilePriorityAsync(targetFile, Priority.Highest);
+            }
+
+            // If file already exists 100% downloaded on disk, play directly without HTTP overhead
+            string streamUri;
+            if (targetFile.BitField.PercentComplete >= 100.0 && File.Exists(targetFile.DownloadCompleteFullPath))
+            {
+                streamUri = new Uri(targetFile.DownloadCompleteFullPath).AbsoluteUri;
+            }
+            else
+            {
+                if (manager.StreamProvider == null)
+                    throw new InvalidOperationException("Streaming provider is unavailable for this torrent.");
+
+                var httpStream = await manager.StreamProvider.CreateHttpStreamAsync(targetFile, prebuffer: false, ct);
+                _activeHttpStreams.Add(httpStream);
+                streamUri = httpStream.FullUri;
+            }
+
+            // Expose small bundled torrent subtitle files over HTTP/local file if present
+            var subtitleUris = new List<string>();
+            if (manager.StreamProvider != null)
+            {
+                foreach (var sub in indexedFiles.Where(x => IsSubtitleFile(x.File.Path) && x.File.Length <= 2_000_000).Take(5))
+                {
+                    try
+                    {
+                        if (sub.File.BitField.PercentComplete >= 100.0 && File.Exists(sub.File.DownloadCompleteFullPath))
+                        {
+                            subtitleUris.Add(new Uri(sub.File.DownloadCompleteFullPath).AbsoluteUri);
+                        }
+                        else
+                        {
+                            var subHttp = await manager.StreamProvider.CreateHttpStreamAsync(sub.File, prebuffer: false, ct);
+                            _activeHttpStreams.Add(subHttp);
+                            subtitleUris.Add(subHttp.FullUri);
+                        }
+                    }
+                    catch
+                    {
+                        // Non-fatal if companion subtitle stream fails
+                    }
+                }
+            }
+
+            ActiveStreamTitle = !string.IsNullOrWhiteSpace(title) ? title! : (manager.Torrent?.Name ?? chosenOption.Name);
+            return new ActiveStreamHandle(
+                ActiveStreamTitle,
+                streamUri,
+                chosenOption,
+                mediaOptions,
+                subtitleUris,
+                manager,
+                isTemp);
+        }
+        finally
+        {
+            _streamLock.Release();
+        }
+    }
+
+    public async Task<ActiveStreamHandle?> OpenDownloadInPlayerAsync(
+        string id,
+        Func<IReadOnlyList<MediaFileOption>, Task<MediaFileOption?>> pickMediaFile,
+        CancellationToken ct = default)
+    {
+        if (!_downloadManagers.TryGetValue(id, out var manager)) return null;
+        return await StartStreamAsync(manager.MagnetLink.ToV1String(), manager.Name, pickMediaFile, ct: ct);
+    }
+
+    public async Task StopActiveStreamAsync()
+    {
+        await _streamLock.WaitAsync();
+        try
+        {
+            await DisposeHttpStreamsOnlyAsync();
+            await DisposeTempStreamManagerAsync();
+            ActiveStreamTitle = string.Empty;
+        }
+        finally
+        {
+            _streamLock.Release();
+        }
+    }
+
+    private Task DisposeHttpStreamsOnlyAsync()
+    {
+        foreach (var hs in _activeHttpStreams)
+        {
+            try { hs.Dispose(); } catch { }
+        }
+        _activeHttpStreams.Clear();
+        return Task.CompletedTask;
+    }
+
+    private async Task DisposeTempStreamManagerAsync()
+    {
+        if (_tempStreamManager != null)
+        {
+            var mgr = _tempStreamManager;
+            _tempStreamManager = null;
+            try
+            {
+                await mgr.StopAsync();
+                await _engine.RemoveAsync(mgr, RemoveMode.CacheDataAndDownloadedData);
+            }
+            catch
+            {
+                // Best effort cleanup
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(_tempStreamDir) && Directory.Exists(_tempStreamDir))
+        {
+            var dir = _tempStreamDir;
+            _tempStreamDir = null;
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch
+            {
+                // Transient Windows lock; cleanup best effort
+            }
+        }
+    }
+
+    private void PollStatsSafe()
+    {
+        try
+        {
+            PostOnUiThread(() =>
+            {
+                foreach (var vm in Downloads)
+                {
+                    if (!_downloadManagers.TryGetValue(vm.Id, out var mgr)) continue;
+
+                    var realName = mgr.Torrent?.Name;
+                    if (!string.IsNullOrWhiteSpace(realName) && vm.Name != realName && vm.Name.Length < 45)
+                        vm.Name = realName;
+                    else if (!string.IsNullOrWhiteSpace(realName) && vm.Name == vm.Id)
+                        vm.Name = realName;
+
+                    vm.ProgressPct = Math.Round(mgr.Progress, 1);
+                    vm.IsComplete = mgr.Complete || mgr.Progress >= 100.0;
+                    vm.IsPaused = mgr.State is TorrentState.Paused or TorrentState.Stopped;
+                    vm.StateText = mgr.State switch
+                    {
+                        TorrentState.Metadata => "Fetching Metadata",
+                        TorrentState.Hashing => "Checking",
+                        TorrentState.Downloading => vm.IsComplete ? "Completed" : "Downloading",
+                        TorrentState.Seeding => "Completed · Seeding",
+                        TorrentState.Paused => "Paused",
+                        TorrentState.Stopped => vm.IsComplete ? "Completed" : "Stopped",
+                        TorrentState.Error => $"Error: {mgr.Error?.Reason}",
+                        _ => mgr.State.ToString()
+                    };
+
+                    var totalBytes = mgr.Torrent?.Size ?? 0;
+                    var gotBytes = mgr.Monitor.DataBytesReceived;
+                    vm.SizeText = totalBytes > 0
+                        ? $"{SearchService.HumanizeSize(gotBytes)} / {SearchService.HumanizeSize(totalBytes)}"
+                        : "Metadata pending…";
+
+                    vm.SpeedText = $"↓ {SearchService.HumanizeSize(mgr.Monitor.DownloadRate)}/s  ·  ↑ {SearchService.HumanizeSize(mgr.Monitor.UploadRate)}/s";
+                    vm.PeersText = $"Seeds: {mgr.Peers.Seeds} · Peers: {mgr.OpenConnections}";
+                    vm.CanPlay = mgr.HasMetadata && mgr.Files.Any(f => IsStreamableMediaFile(f.Path));
+                }
+
+                var activeMgr = _tempStreamManager ?? _downloadManagers.Values.FirstOrDefault(m => m.Name == ActiveStreamTitle);
+                if (activeMgr != null && _activeHttpStreams.Count > 0)
+                {
+                    var label = activeMgr.HasMetadata
+                        ? $"↓ {SearchService.HumanizeSize(activeMgr.Monitor.DownloadRate)}/s  ·  Peers: {activeMgr.OpenConnections}  ·  {activeMgr.Progress:0.0}%"
+                        : "Connecting to P2P swarm…";
+                    ActiveStreamStatsUpdated?.Invoke(new StreamStatsSnapshot(
+                        activeMgr.State.ToString(),
+                        label,
+                        activeMgr.OpenConnections,
+                        activeMgr.Progress));
+                }
+            });
+        }
+        catch
+        {
+            // Ignore dispatcher shutdown race
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_pollTimer != null)
+        {
+            await _pollTimer.DisposeAsync();
+            _pollTimer = null;
+        }
+
+        await DisposeHttpStreamsOnlyAsync();
+        await DisposeTempStreamManagerAsync();
+
+        try
+        {
+            SaveDownloadsManifest();
+            await _engine.StopAllAsync();
+            _engine.Dispose();
+        }
+        catch
+        {
+            // Ignore shutdown errors
+        }
+    }
+}

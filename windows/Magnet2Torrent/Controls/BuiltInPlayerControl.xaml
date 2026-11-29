@@ -1,0 +1,193 @@
+<UserControl x:Class="Magnet2Torrent.Controls.BuiltInPlayerControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
+             Background="#000000"
+             Focusable="True"
+             KeyDown="Root_KeyDown">
+    <Grid>
+        <vlc:VideoView x:Name="VlcVideoView" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#000000">
+            <!-- Overlay inside VideoView guarantees controls render above native HWND surface -->
+            <Grid x:Name="OverlayRoot"
+                  Background="Transparent"
+                  MouseMove="OverlayRoot_MouseMove"
+                  MouseLeftButtonDown="OverlayRoot_MouseLeftButtonDown">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Top HUD -->
+                <Border x:Name="TopHud"
+                        Grid.Row="0"
+                        Background="#D9070709"
+                        BorderBrush="#27272A"
+                        BorderThickness="0,0,0,1"
+                        Padding="14,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0"
+                                Content="← Back"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="BackButton_Click" />
+
+                        <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="TitleText"
+                                       Text="Magnet2Torrent Player"
+                                       FontSize="14" FontWeight="Bold" Foreground="#FFFFFF"
+                                       TextTrimming="CharacterEllipsis" />
+                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                <TextBlock x:Name="TrackBadgeText"
+                                           FontFamily="Consolas" FontSize="11" Foreground="#F87171"
+                                           Margin="0,0,12,0" Visibility="Collapsed" />
+                                <TextBlock x:Name="StreamStatsText"
+                                           Text="Ready"
+                                           FontFamily="Consolas" FontSize="11" Foreground="#A1A1AA" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <Button x:Name="FullscreenBtn"
+                                    Content="Fullscreen"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Click="FullscreenBtn_Click" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Center Status / Buffering Card -->
+                <Border x:Name="StatusBanner"
+                        Grid.Row="1"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="#CC0C0C0F"
+                        BorderBrush="#DC2626"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="18,12"
+                        Visibility="Collapsed">
+                    <TextBlock x:Name="StatusBannerText"
+                               Text="Connecting to P2P swarm…"
+                               FontFamily="Consolas"
+                               FontSize="13"
+                               FontWeight="Bold"
+                               Foreground="#FFFFFF" />
+                </Border>
+
+                <!-- Bottom Control Dock -->
+                <Border x:Name="BottomHud"
+                        Grid.Row="2"
+                        Background="#E809090B"
+                        BorderBrush="#DC2626"
+                        BorderThickness="0,2,0,0"
+                        Padding="14,10">
+                    <StackPanel>
+                        <!-- Timeline Scrubber -->
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="ElapsedText"
+                                       Grid.Column="0"
+                                       Text="00:00"
+                                       FontFamily="Consolas" FontSize="11" Foreground="#E4E4E7"
+                                       VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <Slider x:Name="SeekSlider"
+                                    Grid.Column="1"
+                                    Minimum="0" Maximum="1000" Value="0"
+                                    IsMoveToPointEnabled="True"
+                                    PreviewMouseLeftButtonDown="SeekSlider_DragStart"
+                                    PreviewMouseLeftButtonUp="SeekSlider_DragEnd"
+                                    ValueChanged="SeekSlider_ValueChanged"
+                                    VerticalAlignment="Center" />
+                            <TextBlock x:Name="DurationText"
+                                       Grid.Column="2"
+                                       Text="00:00"
+                                       FontFamily="Consolas" FontSize="11" Foreground="#A1A1AA"
+                                       VerticalAlignment="Center" Margin="10,0,0,0" />
+                        </Grid>
+
+                        <!-- Playback, Skip, Sound, Brightness, Tracks & Subtitles -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Left Controls -->
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="PrevTrackBtn" Content="Prev" Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="PrevTrackBtn_Click" Margin="0,0,5,0" Visibility="Collapsed" ToolTip="Previous file in torrent" />
+                                <Button Content="-10s" Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="SkipBackBtn_Click" Margin="0,0,5,0" ToolTip="Skip back 10 seconds (Left arrow)" />
+                                <Button x:Name="PlayPauseBtn" Content="Pause" Style="{StaticResource PrimaryRedButtonStyle}"
+                                        MinWidth="84" Click="PlayPauseBtn_Click" Margin="0,0,5,0" ToolTip="Play / Pause (Space)" />
+                                <Button Content="+10s" Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="SkipForward10Btn_Click" Margin="0,0,5,0" ToolTip="Skip forward 10 seconds (Right arrow)" />
+                                <Button Content="+30s" Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="SkipForward30Btn_Click" Margin="0,0,5,0" ToolTip="Skip forward 30 seconds" />
+                                <Button x:Name="NextTrackBtn" Content="Next" Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="NextTrackBtn_Click" Margin="0,0,5,0" Visibility="Collapsed" ToolTip="Next file in torrent" />
+                                <Button Content="Stop" Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="StopBtn_Click" ToolTip="Stop stream and return" />
+                            </StackPanel>
+
+                            <!-- Right Controls -->
+                            <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <!-- Audio Track -->
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <TextBlock Text="AUDIO" FontFamily="Consolas" FontSize="10" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                    <ComboBox x:Name="AudioTrackBox" Width="130" Style="{StaticResource DarkComboBoxStyle}"
+                                              SelectionChanged="AudioTrackBox_SelectionChanged" DisplayMemberPath="Name" />
+                                </StackPanel>
+
+                                <!-- Subtitle Track + External Loader -->
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <TextBlock Text="SUB" FontFamily="Consolas" FontSize="10" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                    <ComboBox x:Name="SubtitleBox" Width="130" Style="{StaticResource DarkComboBoxStyle}"
+                                              SelectionChanged="SubtitleBox_SelectionChanged" DisplayMemberPath="Name" Margin="0,0,4,0" />
+                                    <Button Content="+Sub" Style="{StaticResource SecondaryButtonStyle}" Padding="8,5"
+                                            Click="LoadSubBtn_Click" ToolTip="Load external subtitle file (.srt, .ass, .vtt)" />
+                                </StackPanel>
+
+                                <!-- Playback Speed -->
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <TextBlock Text="SPD" FontFamily="Consolas" FontSize="10" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                    <ComboBox x:Name="SpeedBox" Width="68" Style="{StaticResource DarkComboBoxStyle}"
+                                              SelectionChanged="SpeedBox_SelectionChanged" />
+                                </StackPanel>
+
+                                <!-- Brightness -->
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <Button x:Name="BrightnessResetBtn" Content="BRI 1.0" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4"
+                                            Click="BrightnessResetBtn_Click" ToolTip="Click to reset brightness to 1.0x" Margin="0,0,5,0" />
+                                    <Slider x:Name="BrightnessSlider" Width="78" Minimum="0.5" Maximum="1.8" Value="1.0"
+                                            SmallChange="0.05" LargeChange="0.15"
+                                            ValueChanged="BrightnessSlider_ValueChanged" VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <!-- Sound / Volume -->
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="MuteBtn" Content="VOL 100%" Style="{StaticResource SecondaryButtonStyle}" Padding="8,4"
+                                            Click="MuteBtn_Click" ToolTip="Toggle Mute (M)" Margin="0,0,5,0" />
+                                    <Slider x:Name="VolumeSlider" Width="88" Minimum="0" Maximum="150" Value="100"
+                                            SmallChange="5" LargeChange="15"
+                                            ValueChanged="VolumeSlider_ValueChanged" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </WrapPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </vlc:VideoView>
+    </Grid>
+</UserControl>

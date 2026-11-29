@@ -21,6 +21,9 @@ Thumbs.db
 desktop.ini
 
 # Build / Release output
+bin/
+obj/
+.vs/
 dist/
 build/
 .next/

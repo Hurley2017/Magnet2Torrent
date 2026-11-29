@@ -11,6 +11,10 @@ import {
 import { AdvisoryBanner } from './AdvisoryBanner';
 
 const TERMS_STORAGE_KEY = 'm2t_terms_accepted_v1';
+const WINDOWS_SETUP_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/download/v2.0.0/Magnet2Torrent-Setup-2.0.0.exe';
+const WINDOWS_RELEASE_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/tag/v2.0.0';
 const CLI_INSTALL_COMMAND =
   'irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex';
 
@@ -625,6 +629,14 @@ export function MagnetSearch() {
               {PROVIDERS.length} SOURCES INDEXED
             </span>
             <a
+              href={WINDOWS_SETUP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md bg-gradient-to-b from-red-600 to-red-700 px-3.5 py-2 font-mono text-xs font-bold tracking-wide text-white uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] transition hover:from-red-500 hover:to-red-600 focus-visible:outline-2 focus-visible:outline-red-500"
+            >
+              Download App
+            </a>
+            <a
               href="https://github.com/Hurley2017/Magnet2Torrent"
               target="_blank"
               rel="noopener noreferrer"
@@ -635,38 +647,48 @@ export function MagnetSearch() {
           </div>
         </header>
 
-        {/* Small Desktop App Advertisement Bar with Info Button */}
+        {/* Windows Native App Download Bar with Info Button */}
         <aside
-          aria-label="Magnet2Torrent Desktop App with VLC streaming"
+          aria-label="Magnet2Torrent Windows Desktop Client Download"
           className="mb-6 border border-zinc-800 bg-[#0d0d11]"
         >
-          <div className="flex items-center justify-between gap-3 px-4 py-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 text-xs">
               <span className="shrink-0 bg-red-700 px-2 py-0.5 font-mono text-[10px] font-bold tracking-widest text-white uppercase">
-                DESKTOP
+                WINDOWS v2.0
               </span>
               <span className="text-zinc-200">
-                Want one-click playback directly in{' '}
-                <strong className="font-semibold text-white">VLC</strong>? Install{' '}
-                <strong className="font-semibold text-white">Magnet2Torrent Desktop</strong>.
+                Get the native Windows app with{' '}
+                <strong className="font-semibold text-white">Built-in Stream Player</strong> &amp;{' '}
+                <strong className="font-semibold text-white">Torrent Downloader</strong>.
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setCliAdOpen((open) => !open)}
-              aria-expanded={cliAdOpen}
-              aria-controls="cli-promo-panel"
-              aria-label="Magnet2Torrent Desktop app info and Windows PowerShell installer"
-              title="Desktop App Info"
-              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-red-500 ${
-                cliAdOpen
-                  ? 'border-red-500 bg-red-700 text-white shadow-[0_0_12px_rgba(220,38,38,0.45)]'
-                  : 'border-zinc-600 bg-zinc-900 text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-red-500 hover:bg-red-700 hover:text-white'
-              }`}
-            >
-              i
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <a
+                href={WINDOWS_SETUP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[36px] items-center rounded-md border border-red-700/80 bg-red-700 px-3 py-1.5 font-mono text-[11px] font-bold tracking-wider text-white uppercase transition hover:bg-red-600"
+              >
+                Download Setup .exe
+              </a>
+              <button
+                type="button"
+                onClick={() => setCliAdOpen((open) => !open)}
+                aria-expanded={cliAdOpen}
+                aria-controls="cli-promo-panel"
+                aria-label="Magnet2Torrent Windows native app features and installer options"
+                title="Windows App Info"
+                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-red-500 ${
+                  cliAdOpen
+                    ? 'border-red-500 bg-red-700 text-white shadow-[0_0_12px_rgba(220,38,38,0.45)]'
+                    : 'border-zinc-600 bg-zinc-900 text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-red-500 hover:bg-red-700 hover:text-white'
+                }`}
+              >
+                i
+              </button>
+            </div>
           </div>
 
           {cliAdOpen && (
@@ -675,16 +697,16 @@ export function MagnetSearch() {
               className="space-y-3 border-t border-zinc-800 bg-[#121216] px-4 py-3.5 text-xs text-zinc-300"
             >
               <p className="leading-relaxed">
-                <strong className="text-white">Standalone Windows Desktop App:</strong>{' '}
-                Magnet2Torrent Desktop runs natively on your PC with the same search &amp; media
-                dossier, connects directly to BitTorrent swarms, and opens video straight into{' '}
-                <strong className="text-white">VLC Media Player</strong> on click.
+                <strong className="text-white">All-in-One Windows Native App (No External Player Needed):</strong>{' '}
+                Search all 9 sources, stream video directly inside its built-in player (skip, sound,
+                brightness, audio track &amp; subtitle switching), or download torrents to your chosen
+                folder using magnet links.
               </p>
 
               <div className="flex flex-col gap-2 border border-zinc-800 bg-zinc-950 p-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <div className="font-mono text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
-                    Windows PowerShell (iex) Installer
+                    Or Install via Windows PowerShell (iex)
                   </div>
                   <code className="mt-1 block overflow-x-auto font-mono text-[11px] text-white whitespace-nowrap">
                     {CLI_INSTALL_COMMAND}
@@ -693,7 +715,7 @@ export function MagnetSearch() {
                 <button
                   type="button"
                   onClick={handleCopyCliInstall}
-                  className="min-h-[36px] shrink-0 rounded-md border border-red-700/80 bg-red-700 px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider text-white uppercase transition hover:bg-red-600 active:translate-y-px"
+                  className="min-h-[36px] shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider text-white uppercase transition hover:border-red-600 hover:bg-zinc-800 active:translate-y-px"
                 >
                   {cliCmdCopied ? 'Copied' : 'Copy'}
                 </button>
@@ -701,15 +723,15 @@ export function MagnetSearch() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-zinc-400">
                 <span>
-                  Creates Desktop &amp; Start Menu shortcuts (requires Node 22+ &amp; VLC)
+                  Windows 10/11 64-bit Installer · Self-contained (zero extra dependencies)
                 </span>
                 <a
-                  href="https://github.com/Hurley2017/Magnet2Torrent#readme"
+                  href={WINDOWS_RELEASE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-red-400 underline underline-offset-4 hover:text-red-300"
                 >
-                  Desktop Guide on GitHub
+                  Release Notes (v2.0.0)
                 </a>
               </div>
             </div>
