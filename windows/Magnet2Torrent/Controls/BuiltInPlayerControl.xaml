@@ -91,27 +91,13 @@
                         <StackPanel HorizontalAlignment="Center">
                             <Grid Width="78" Height="78" HorizontalAlignment="Center">
                                 <Ellipse Stroke="#27272A" StrokeThickness="5" />
-                                <Path Stroke="#EF4444"
+                                <Path x:Name="SpinnerArc"
+                                      Stroke="#EF4444"
                                       StrokeThickness="5"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round"
                                       Data="M 39,4 A 35,35 0 0 1 74,39"
-                                      RenderTransformOrigin="0.5,0.5">
-                                    <Path.RenderTransform>
-                                        <RotateTransform x:Name="SpinnerRotate" Angle="0" />
-                                    </Path.RenderTransform>
-                                    <Path.Triggers>
-                                        <EventTrigger RoutedEvent="Loaded">
-                                            <BeginStoryboard>
-                                                <Storyboard RepeatBehavior="Forever">
-                                                    <DoubleAnimation Storyboard.TargetName="SpinnerRotate"
-                                                                     Storyboard.TargetProperty="Angle"
-                                                                     From="0" To="360" Duration="0:0:0.95" />
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </EventTrigger>
-                                    </Path.Triggers>
-                                </Path>
+                                      RenderTransformOrigin="0.5,0.5" />
                                 <TextBlock x:Name="BufferingPctText"
                                            Text="0%"
                                            FontFamily="Consolas"

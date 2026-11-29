@@ -115,4 +115,60 @@ public class CoreServicesTests
         player.Volume = 85;
         Assert.NotNull(player);
     }
+
+    [Fact]
+    public void BuiltInPlayerControl_LoadsAndAnimatesBufferingWithoutCrash()
+    {
+        Exception? uiException = null;
+        var thread = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                var app = System.Windows.Application.Current ?? new System.Windows.Application
+                {
+                    ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown
+                };
+                var dict = new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/Magnet2Torrent;component/Themes/DarkTheme.xaml", UriKind.Absolute)
+                };
+                if (app.Resources.MergedDictionaries.Count == 0)
+                    app.Resources.MergedDictionaries.Add(dict);
+
+                var player = new Magnet2Torrent.Controls.BuiltInPlayerControl();
+                var host = new System.Windows.Window
+                {
+                    Width = 800,
+                    Height = 600,
+                    ShowInTaskbar = false,
+                    WindowStyle = System.Windows.WindowStyle.None,
+                    Opacity = 0,
+                    Content = player
+                };
+                var loadedRan = false;
+                host.Loaded += async (_, _) =>
+                {
+                    loadedRan = true;
+                    player.ShowConnecting("Test Stream Movie");
+                    player.UpdateStreamStats("Connecting…", 42);
+                    await Task.Delay(150);
+                    player.StopPlaybackOnly();
+                    player.Dispose();
+                    host.Close();
+                };
+                host.Closed += (_, _) => System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+                host.Show();
+                System.Windows.Threading.Dispatcher.Run();
+                Assert.True(loadedRan);
+            }
+            catch (Exception ex)
+            {
+                uiException = ex;
+            }
+        });
+        thread.SetApartmentState(System.Threading.ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(uiException);
+    }
 }

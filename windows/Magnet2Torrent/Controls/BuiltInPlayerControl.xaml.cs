@@ -5,6 +5,8 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using LibVLCSharp.Shared;
 using LibVLCSharp.Shared.Structures;
@@ -24,14 +26,22 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
     private readonly DispatcherTimer _uiTimer;
     private readonly DispatcherTimer _hideHudTimer;
     private readonly DispatcherTimer _osdTimer;
+    private readonly RotateTransform _spinnerTransform = new(0);
+    private readonly DoubleAnimation _spinnerAnim = new(0, 360, new Duration(TimeSpan.FromMilliseconds(950)))
+    {
+        RepeatBehavior = RepeatBehavior.Forever
+    };
     private LibVLC? _libVlc;
-    private MediaPlayer? _mediaPlayer;
+    private LibVLCSharp.Shared.MediaPlayer? _mediaPlayer;
     private Media? _currentMedia;
 
     private bool _isDraggingSeek;
     private bool _suppressTrackEvents;
     private bool _isFullscreen;
     private bool _isConnectingPhase;
+    private bool _disposed;
+    private readonly object _vlcSync = new();
+    private Task _pendingStopTask = Task.CompletedTask;
     private int _desiredVolume = 100;
     private bool _desiredMute;
     private float _desiredBrightness = 1.0f;
@@ -97,6 +107,7 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         };
 
         Loaded += (_, _) => EnsureVlcInitialized();
+        SpinnerArc.RenderTransform = _spinnerTransform;
     }
 
     private void EnsureVlcInitialized()
@@ -105,21 +116,21 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
 
         Core.Initialize();
         _libVlc = new LibVLC("--no-video-title-show", "--network-caching=2000");
-        _mediaPlayer = new MediaPlayer(_libVlc);
+        _mediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVlc);
 
-        _mediaPlayer.Playing += (_, _) => Dispatcher.BeginInvoke(OnMediaPlaying);
-        _mediaPlayer.Paused += (_, _) => Dispatcher.BeginInvoke(() =>
+        _mediaPlayer.Playing += (_, _) => OnVlcUi(OnMediaPlaying);
+        _mediaPlayer.Paused += (_, _) => OnVlcUi(() =>
         {
             PlayPauseBtn.Content = "Play";
             WakeHud();
         });
-        _mediaPlayer.Stopped += (_, _) => Dispatcher.BeginInvoke(() =>
+        _mediaPlayer.Stopped += (_, _) => OnVlcUi(() =>
         {
             PlayPauseBtn.Content = "Play";
             HideBuffering();
         });
-        _mediaPlayer.EndReached += (_, _) => Dispatcher.BeginInvoke(OnMediaEnded);
-        _mediaPlayer.Buffering += (_, args) => Dispatcher.BeginInvoke(() =>
+        _mediaPlayer.EndReached += (_, _) => OnVlcUi(OnMediaEnded);
+        _mediaPlayer.Buffering += (_, args) => OnVlcUi(() =>
         {
             var pct = Math.Clamp((int)Math.Round(args.Cache), 0, 100);
             if (args.Cache < 99.5f)
@@ -132,16 +143,26 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
                 HideBuffering();
             }
         });
-        _mediaPlayer.EncounteredError += (_, _) => Dispatcher.BeginInvoke(() =>
+        _mediaPlayer.EncounteredError += (_, _) => OnVlcUi(() =>
         {
             _isConnectingPhase = false;
             HideBuffering();
             ShowOsd("Playback error — check swarm peers or media format");
             WakeHud();
         });
-        _mediaPlayer.ESAdded += (_, _) => Dispatcher.BeginInvoke(RefreshTracks);
+        _mediaPlayer.ESAdded += (_, _) => OnVlcUi(RefreshTracks);
 
         VlcVideoView.MediaPlayer = _mediaPlayer;
+    }
+
+    private void OnVlcUi(Action action)
+    {
+        if (_disposed || Dispatcher.HasShutdownStarted) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_disposed || _mediaPlayer == null) return;
+            action();
+        });
     }
 
     public void ShowConnecting(string title)
@@ -167,17 +188,18 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         }
     }
 
-    public void PlayStream(
+    public async Task PlayStreamAsync(
         string displayTitle,
         string mediaUri,
         MediaFileOption currentFile,
         IReadOnlyList<MediaFileOption> playlist,
         IReadOnlyList<string> subtitleUris)
     {
+        await StopPlaybackAsync();
+        if (_disposed) return;
+
         EnsureVlcInitialized();
         if (_libVlc == null || _mediaPlayer == null) return;
-
-        StopPlaybackOnly();
 
         _playlist = playlist;
         _currentTrackPos = -1;
@@ -224,23 +246,64 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         Focus();
     }
 
-    public void StopPlaybackOnly()
+    public Task StopPlaybackAsync()
     {
         _uiTimer.Stop();
         _hideHudTimer.Stop();
         _osdTimer.Stop();
         OsdToast.Visibility = Visibility.Collapsed;
         _isConnectingPhase = false;
-        try { _mediaPlayer?.Stop(); } catch { }
-        try { _currentMedia?.Dispose(); } catch { }
-        _currentMedia = null;
         SeekSlider.Value = 0;
         ElapsedText.Text = "00:00";
         DurationText.Text = "00:00";
         AudioTrackBox.ItemsSource = null;
         SubtitleBox.ItemsSource = null;
         HideBuffering();
+
+        lock (_vlcSync)
+        {
+            var mp = _mediaPlayer;
+            var media = _currentMedia;
+            _currentMedia = null;
+
+            var prevTask = _pendingStopTask;
+            if (mp == null && media == null)
+                return prevTask;
+
+            var needsStop = false;
+            if (mp != null)
+            {
+                try
+                {
+                    needsStop = media != null || mp.IsPlaying ||
+                        mp.State is VLCState.Playing or VLCState.Paused or VLCState.Opening or VLCState.Buffering;
+                }
+                catch
+                {
+                    needsStop = false;
+                }
+            }
+
+            if (!needsStop && media == null)
+                return prevTask;
+
+            _pendingStopTask = Task.Run(async () =>
+            {
+                try { await prevTask.ConfigureAwait(false); } catch { }
+                if (needsStop && mp != null)
+                {
+                    try { mp.Stop(); } catch { }
+                }
+                if (media != null)
+                {
+                    try { media.Dispose(); } catch { }
+                }
+            });
+            return _pendingStopTask;
+        }
     }
+
+    public void StopPlaybackOnly() => _ = StopPlaybackAsync();
 
     private void OnMediaPlaying()
     {
@@ -369,12 +432,20 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
     {
         BufferingLabelText.Text = label;
         BufferingPctText.Text = $"{Math.Clamp(percent, 0, 100)}%";
-        BufferingOverlay.Visibility = Visibility.Visible;
+        if (BufferingOverlay.Visibility != Visibility.Visible)
+        {
+            BufferingOverlay.Visibility = Visibility.Visible;
+            _spinnerTransform.BeginAnimation(RotateTransform.AngleProperty, _spinnerAnim);
+        }
     }
 
     private void HideBuffering()
     {
-        BufferingOverlay.Visibility = Visibility.Collapsed;
+        if (BufferingOverlay.Visibility == Visibility.Visible)
+        {
+            _spinnerTransform.BeginAnimation(RotateTransform.AngleProperty, null);
+            BufferingOverlay.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void ShowOsd(string message)
@@ -705,11 +776,47 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
 
     public void Dispose()
     {
-        StopPlaybackOnly();
+        if (_disposed) return;
+        _disposed = true;
+        _uiTimer.Stop();
+        _hideHudTimer.Stop();
+        _osdTimer.Stop();
+
+        Task pending;
+        lock (_vlcSync)
+        {
+            pending = _pendingStopTask;
+        }
+        if (!pending.IsCompleted)
+        {
+            try { pending.Wait(3000); } catch { }
+        }
+
+        LibVLCSharp.Shared.MediaPlayer? mp;
+        Media? media;
+        LibVLC? vlc;
+        lock (_vlcSync)
+        {
+            mp = _mediaPlayer;
+            media = _currentMedia;
+            vlc = _libVlc;
+            _mediaPlayer = null;
+            _currentMedia = null;
+            _libVlc = null;
+        }
+
         VlcVideoView.MediaPlayer = null;
-        try { _mediaPlayer?.Dispose(); } catch { }
-        try { _libVlc?.Dispose(); } catch { }
-        _mediaPlayer = null;
-        _libVlc = null;
+        if (mp != null)
+        {
+            try
+            {
+                if (mp.IsPlaying || mp.State is VLCState.Playing or VLCState.Paused or VLCState.Opening or VLCState.Buffering)
+                    mp.Stop();
+            }
+            catch { }
+            try { mp.Dispose(); } catch { }
+        }
+        try { media?.Dispose(); } catch { }
+        try { vlc?.Dispose(); } catch { }
     }
 }

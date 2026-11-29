@@ -100,10 +100,37 @@ public sealed class TorrentEngineService : IAsyncDisposable
             AutoSaveLoadFastResume = true,
             AutoSaveLoadMagnetLinkMetadata = true,
             HttpStreamingPrefix = $"http://127.0.0.1:{httpPort}/",
-            MaximumConnections = 80
+            ConnectionTimeout = TimeSpan.FromSeconds(5),
+            StaleRequestTimeout = TimeSpan.FromSeconds(20),
+            DiskCacheBytes = 64 * 1024 * 1024,
+            MaximumConnections = 450,
+            MaximumHalfOpenConnections = 40,
+            MaximumDownloadRate = 0,
+            MaximumUploadRate = 0
         }.ToSettings();
 
         _engine = new ClientEngine(settings);
+    }
+
+    private static TorrentSettings CreateHighSpeedTorrentSettings() => new TorrentSettingsBuilder
+    {
+        AllowDht = true,
+        AllowPeerExchange = true,
+        MaximumConnections = 150,
+        MaximumDownloadRate = 0,
+        MaximumUploadRate = 0,
+        UploadSlots = 16
+    }.ToSettings();
+
+    private static MagnetLink EnrichMagnetTrackers(MagnetLink magnet)
+    {
+        var merged = new List<string>(magnet.AnnounceUrls ?? Array.Empty<string>());
+        var seen = new HashSet<string>(merged, StringComparer.OrdinalIgnoreCase);
+        foreach (var tr in SearchService.DefaultTrackers)
+        {
+            if (seen.Add(tr)) merged.Add(tr);
+        }
+        return new MagnetLink(magnet.InfoHashes, magnet.Name, merged, magnet.Webseeds, magnet.Size);
     }
 
     public static bool IsStreamableMediaFile(string fileName)
@@ -197,7 +224,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
     private static void RunOnUiThread(Action action)
     {
         var dispatcher = App.Current?.Dispatcher;
-        if (dispatcher == null || dispatcher.CheckAccess())
+        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished || dispatcher.CheckAccess())
             action();
         else
             dispatcher.Invoke(action);
@@ -206,7 +233,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
     private static void PostOnUiThread(Action action)
     {
         var dispatcher = App.Current?.Dispatcher;
-        if (dispatcher == null)
+        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
             action();
         else
             dispatcher.BeginInvoke(action);
@@ -256,10 +283,11 @@ public sealed class TorrentEngineService : IAsyncDisposable
         string saveDirectory,
         bool startImmediately)
     {
-        var manager = FindManagerByInfoHashes(magnet.InfoHashes);
+        var enriched = EnrichMagnetTrackers(magnet);
+        var manager = FindManagerByInfoHashes(enriched.InfoHashes);
         if (manager == null)
         {
-            manager = await _engine.AddStreamingAsync(magnet, saveDirectory);
+            manager = await _engine.AddAsync(enriched, saveDirectory, CreateHighSpeedTorrentSettings());
         }
 
         _downloadManagers[id] = manager;
@@ -271,7 +299,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
             {
                 Id = id,
                 Name = displayName,
-                MagnetUri = magnet.ToV1String(),
+                MagnetUri = enriched.ToV1String(),
                 SaveDirectory = saveDirectory,
                 StateText = startImmediately ? "Starting" : "Paused",
                 IsPaused = !startImmediately
@@ -282,6 +310,8 @@ public sealed class TorrentEngineService : IAsyncDisposable
         if (startImmediately && manager.State is TorrentState.Stopped or TorrentState.Paused)
         {
             await manager.StartAsync();
+            _ = manager.DhtAnnounceAsync();
+            _ = manager.LocalPeerAnnounceAsync();
         }
 
         return manager;
@@ -384,9 +414,23 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 if (_tempStreamManager != null && _tempStreamManager != existingDownload)
                     await DisposeTempStreamManagerAsync();
 
-                manager = existingDownload;
-                if (manager.State is TorrentState.Stopped or TorrentState.Paused)
+                // Ensure streaming provider is attached if existing download was started with standard RarestFirst AddAsync
+                if (existingDownload.StreamProvider == null && !existingDownload.Complete)
+                {
+                    var saveDir = existingDownload.SavePath;
+                    var enriched = EnrichMagnetTrackers(magnet);
+                    await existingDownload.StopAsync(TimeSpan.FromSeconds(1));
+                    await _engine.RemoveAsync(existingDownload, RemoveMode.CacheDataOnly);
+                    manager = await _engine.AddStreamingAsync(enriched, saveDir, CreateHighSpeedTorrentSettings());
+                    _downloadManagers[infoHex] = manager;
                     await manager.StartAsync();
+                }
+                else
+                {
+                    manager = existingDownload;
+                    if (manager.State is TorrentState.Stopped or TorrentState.Paused)
+                        await manager.StartAsync();
+                }
             }
             else if (_tempStreamManager != null &&
                      string.Equals(_tempStreamManager.InfoHashes.V1OrV2.ToHex(), infoHex, StringComparison.OrdinalIgnoreCase))
@@ -402,10 +446,13 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 var dir = Path.Combine(_streamTempRoot, $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{infoHex[..8]}");
                 Directory.CreateDirectory(dir);
                 _tempStreamDir = dir;
-                manager = await _engine.AddStreamingAsync(magnet, dir);
+                var enriched = EnrichMagnetTrackers(magnet);
+                manager = await _engine.AddStreamingAsync(enriched, dir, CreateHighSpeedTorrentSettings());
                 _tempStreamManager = manager;
                 isTemp = true;
                 await manager.StartAsync();
+                _ = manager.DhtAnnounceAsync();
+                _ = manager.LocalPeerAnnounceAsync();
             }
 
             if (!manager.HasMetadata)

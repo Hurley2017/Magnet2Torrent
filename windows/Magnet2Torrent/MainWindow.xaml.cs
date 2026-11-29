@@ -706,7 +706,7 @@ public partial class MainWindow : Window
         }
 
         _currentStream = handle;
-        PlayerView.PlayStream(
+        await PlayerView.PlayStreamAsync(
             handle.Title,
             handle.StreamUri,
             handle.CurrentFile,
@@ -740,11 +740,11 @@ public partial class MainWindow : Window
     {
         _streamCts?.Cancel();
         PlayerView.ExitFullscreenIfNeeded();
-        PlayerView.StopPlaybackOnly();
+        _currentStream = null;
         PlayerView.Visibility = Visibility.Collapsed;
         AppChromeGrid.Visibility = Visibility.Visible;
-        _currentStream = null;
         await _torrentEngine.StopActiveStreamAsync();
+        await PlayerView.StopPlaybackAsync();
     }
 
     private void SetFullscreenMode(bool fullscreen)
