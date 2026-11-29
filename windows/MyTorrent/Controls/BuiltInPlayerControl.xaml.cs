@@ -147,7 +147,7 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         if (_libVlc != null && _mediaPlayer != null) return;
 
         Core.Initialize();
-        _libVlc = new LibVLC("--no-video-title-show", "--network-caching=2000");
+        _libVlc = new LibVLC("--no-video-title-show", "--http-reconnect", "--network-caching=1200", "--file-caching=600");
         _mediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVlc);
 
         _mediaPlayer.Playing += (_, _) => OnVlcUi(OnMediaPlaying);

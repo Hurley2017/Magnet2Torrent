@@ -293,4 +293,107 @@ public class CoreServicesTests
         thread.Join();
         Assert.Null(uiException);
     }
+
+    [Fact]
+    public async Task TorrentMediaHttpServer_ParsesRangesAndServesLoopbackSafely()
+    {
+        Assert.True(TorrentMediaHttpServer.TryParseRange(null, 10_000, out var s0, out var e0, out var p0));
+        Assert.Equal(0, s0);
+        Assert.Equal(9_999, e0);
+        Assert.False(p0);
+
+        Assert.True(TorrentMediaHttpServer.TryParseRange("bytes=500-", 10_000, out var s1, out var e1, out var p1));
+        Assert.Equal(500, s1);
+        Assert.Equal(9_999, e1);
+        Assert.True(p1);
+
+        Assert.True(TorrentMediaHttpServer.TryParseRange("bytes=100-249", 10_000, out var s2, out var e2, out var p2));
+        Assert.Equal(100, s2);
+        Assert.Equal(249, e2);
+        Assert.True(p2);
+
+        Assert.True(TorrentMediaHttpServer.TryParseRange("bytes=-256", 10_000, out var s3, out var e3, out var p3));
+        Assert.Equal(9_744, s3);
+        Assert.Equal(9_999, e3);
+        Assert.True(p3);
+
+        Assert.False(TorrentMediaHttpServer.TryParseRange("bytes=50000-60000", 10_000, out _, out _, out _));
+
+        await using var server = new TorrentMediaHttpServer();
+        using var http = new System.Net.Http.HttpClient();
+        var missing = await http.GetAsync($"{server.BasePrefix}stream/nonexistent/test.mp4");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public void FastStreamingPieceRequester_PreservesCursorDuringTailProbeAndSlidesWindow()
+    {
+        var file = new FakeTorrentFile
+        {
+            Path = "movie.mp4",
+            StartPieceIndex = 2,
+            EndPieceIndex = 49,
+            PieceCount = 48,
+            Length = 48L * 1024 * 1024,
+            OffsetInTorrent = 2L * 1024 * 1024,
+            Priority = MonoTorrent.Priority.Highest
+        };
+        var data = new FakeRequesterData([file], pieceCount: 55, pieceLength: 1024 * 1024);
+        var enqueuer = new FakeEnqueuer();
+        var requester = new FastStreamingPieceRequester();
+        requester.Initialise(data, enqueuer, [new MonoTorrent.BitField(55)]);
+
+        requester.ConfigureTarget(file, enableTailProbe: true);
+        Assert.Equal(2, requester.CursorPiece);
+        Assert.Equal(49, requester.TailProbePiece);
+
+        // Tail probe near EOF must NOT clobber CursorPiece away from Piece 2
+        requester.SetTailProbe(file, file.Length - 4096);
+        Assert.Equal(2, requester.CursorPiece);
+        Assert.Equal(49, requester.TailProbePiece);
+
+        // Sequential playback read advances CursorPiece chunk by chunk
+        requester.ReadToPosition(file, 3L * 1024 * 1024);
+        Assert.Equal(5, requester.CursorPiece);
+
+        // Explicit user timeline seek moves CursorPiece cleanly
+        requester.SeekToPosition(file, 20L * 1024 * 1024);
+        Assert.Equal(22, requester.CursorPiece);
+    }
+
+    private sealed class FakeTorrentFile : MonoTorrent.ITorrentManagerFile
+    {
+        public MonoTorrent.ReadOnlyBitField BitField { get; } = new(55);
+        public string FullPath => Path;
+        public string DownloadCompleteFullPath => Path;
+        public string DownloadIncompleteFullPath => Path;
+        public MonoTorrent.Priority Priority { get; set; }
+        public string Path { get; init; } = string.Empty;
+        public int StartPieceIndex { get; init; }
+        public int EndPieceIndex { get; init; }
+        public int PieceCount { get; init; }
+        public long Length { get; init; }
+        public long Padding => 0;
+        public long OffsetInTorrent { get; init; }
+        public MonoTorrent.MerkleRoot PiecesRoot => default;
+    }
+
+    private sealed class FakeRequesterData(IList<MonoTorrent.ITorrentManagerFile> files, int pieceCount, int pieceLength)
+        : MonoTorrent.PiecePicking.IPieceRequesterData
+    {
+        public IList<MonoTorrent.ITorrentManagerFile> Files => files;
+        public int PieceCount => pieceCount;
+        public int PieceLength => pieceLength;
+        public int SegmentsPerPiece(int piece) => Math.Max(1, pieceLength / 16384);
+        public int ByteOffsetToPieceIndex(long byteOffset) => (int)(byteOffset / pieceLength);
+        public int BytesPerPiece(int piece) => pieceLength;
+    }
+
+    private sealed class FakeEnqueuer : MonoTorrent.PiecePicking.IMessageEnqueuer
+    {
+        public void EnqueueRequest(MonoTorrent.PiecePicking.IRequester peer, MonoTorrent.PiecePicking.PieceSegment segment) { }
+        public void EnqueueRequests(MonoTorrent.PiecePicking.IRequester peer, Span<MonoTorrent.PiecePicking.PieceSegment> segments) { }
+        public void EnqueueCancellation(MonoTorrent.PiecePicking.IRequester peer, MonoTorrent.PiecePicking.PieceSegment segment) { }
+        public void EnqueueCancellations(MonoTorrent.PiecePicking.IRequester peer, Span<MonoTorrent.PiecePicking.PieceSegment> segments) { }
+    }
 }

@@ -1,0 +1,325 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using MonoTorrent;
+using MonoTorrent.PiecePicking;
+
+namespace MyTorrent.Services;
+
+/// <summary>
+/// Streaming piece requester that concentrates initial swarm bandwidth onto the exact
+/// first playback piece (plus optional MP4 tail atom) with duplicate-race protection,
+/// then slides a compact lookahead window as playback advances.
+/// </summary>
+public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
+{
+    private const int FastAheadPieces = 4;
+    private const int WarmAheadPieces = 16;
+
+    private readonly object _sync = new();
+    private readonly PriorityPicker _picker = new(new StandardPicker());
+
+    private IPieceRequesterData? _data;
+    private IMessageEnqueuer? _enqueuer;
+    private ReadOnlyBitField[] _ignorables = Array.Empty<ReadOnlyBitField>();
+    private BitField? _tempAvailable;
+    private PieceSegment[] _pickBuffer = new PieceSegment[64];
+
+    private int _fileStartPiece;
+    private int _fileEndPiece = -1;
+    private int _cursorPiece;
+    private int _tailProbePiece = -1;
+
+    public bool InEndgameMode { get; private set; }
+
+    public int CursorPiece
+    {
+        get { lock (_sync) return _cursorPiece; }
+    }
+
+    public int TailProbePiece
+    {
+        get { lock (_sync) return _tailProbePiece; }
+    }
+
+    public void Initialise(IPieceRequesterData torrentData, IMessageEnqueuer enqueuer, ReadOnlySpan<ReadOnlyBitField> ignorableBitfields)
+    {
+        lock (_sync)
+        {
+            _data = torrentData;
+            _enqueuer = enqueuer;
+            _ignorables = ignorableBitfields.ToArray();
+            _tempAvailable = new BitField(torrentData.PieceCount);
+            _picker.Initialise(torrentData);
+
+            _fileStartPiece = 0;
+            _fileEndPiece = Math.Max(0, torrentData.PieceCount - 1);
+            _cursorPiece = 0;
+            _tailProbePiece = -1;
+        }
+    }
+
+    public void ConfigureTarget(ITorrentManagerFile file, bool enableTailProbe)
+    {
+        lock (_sync)
+        {
+            _fileStartPiece = Math.Max(0, file.StartPieceIndex);
+            _fileEndPiece = Math.Max(_fileStartPiece, file.EndPieceIndex);
+            _cursorPiece = _fileStartPiece;
+            _tailProbePiece = enableTailProbe && _fileEndPiece > _fileStartPiece
+                ? _fileEndPiece
+                : -1;
+        }
+    }
+
+    public void SetTailProbe(ITorrentManagerFile file, long bytePosition)
+    {
+        lock (_sync)
+        {
+            if (_data == null) return;
+            var piece = ByteToFilePiece(file, bytePosition);
+            _tailProbePiece = piece;
+        }
+    }
+
+    public void SeekToPosition(ITorrentManagerFile file, long position)
+    {
+        lock (_sync)
+        {
+            if (_data == null) return;
+            _fileStartPiece = Math.Max(0, file.StartPieceIndex);
+            _fileEndPiece = Math.Max(_fileStartPiece, file.EndPieceIndex);
+            _cursorPiece = ByteToFilePiece(file, position);
+        }
+    }
+
+    public void ReadToPosition(ITorrentManagerFile file, long position)
+    {
+        lock (_sync)
+        {
+            if (_data == null) return;
+            _fileStartPiece = Math.Max(0, file.StartPieceIndex);
+            _fileEndPiece = Math.Max(_fileStartPiece, file.EndPieceIndex);
+            var piece = ByteToFilePiece(file, position);
+            if (piece >= _cursorPiece || _cursorPiece - piece <= 2)
+                _cursorPiece = piece;
+        }
+    }
+
+    private int ByteToFilePiece(ITorrentManagerFile file, long fileOffset)
+    {
+        var pieceLength = Math.Max(1, _data!.PieceLength);
+        var clamped = Math.Clamp(fileOffset, 0, Math.Max(0, file.Length - 1));
+        var piece = (int)((file.OffsetInTorrent + clamped) / pieceLength);
+        return Math.Clamp(piece, file.StartPieceIndex, file.EndPieceIndex);
+    }
+
+    public void AddRequests(ReadOnlySpan<(IRequester Peer, ReadOnlyBitField Available)> peers)
+    {
+        if (peers.Length == 0) return;
+
+        // Assign the fastest peers first to urgent playback pieces
+        var ordered = peers.ToArray();
+        Array.Sort(ordered, (a, b) => b.Peer.DownloadSpeed.CompareTo(a.Peer.DownloadSpeed));
+
+        var peerBitfields = new ReadOnlyBitField[ordered.Length];
+        for (var i = 0; i < ordered.Length; i++)
+            peerBitfields[i] = ordered[i].Available;
+
+        for (var i = 0; i < ordered.Length; i++)
+        {
+            var entry = ordered[i];
+            if (!entry.Peer.CanRequestMorePieces || (entry.Peer.IsChoking && (!entry.Peer.SupportsFastPeer || entry.Peer.IsAllowedFastPieces.Count == 0)))
+                continue;
+
+            AddRequests(entry.Peer, entry.Available, peerBitfields);
+        }
+    }
+
+    public void AddRequests(IRequester peer, ReadOnlyBitField available, ReadOnlySpan<ReadOnlyBitField> otherPeers)
+    {
+        lock (_sync)
+        {
+            if (_data == null || _enqueuer == null || !peer.CanRequestMorePieces)
+                return;
+
+            var filtered = ApplyIgnorables(available);
+            if (filtered.AllFalse)
+                return;
+
+            if (peer.IsChoking)
+            {
+                if (peer.SupportsFastPeer && peer.IsAllowedFastPieces.Count > 0)
+                {
+                    var fastPicked = PickFromRanges(peer, filtered, otherPeers, desiredCount: 1);
+                    if (fastPicked == 0 && _picker.ContinueExistingRequest(peer, _fileStartPiece, _fileEndPiece, out var existing))
+                        _enqueuer.EnqueueRequest(peer, existing);
+                }
+                return;
+            }
+
+            // Finish any piece this peer has already started in the active range
+            while (peer.CanRequestMorePieces &&
+                   _picker.ContinueExistingRequest(peer, _cursorPiece, _fileEndPiece, out var cont))
+            {
+                _enqueuer.EnqueueRequest(peer, cont);
+            }
+            if (!peer.CanRequestMorePieces) return;
+
+            var desired = Math.Clamp(peer.PreferredRequestAmount(_data.PieceLength), 2, 32);
+            PickFromRanges(peer, filtered, otherPeers, desired);
+
+            // Prevent a single slow peer from stalling the urgent playback piece
+            if (peer.CanRequestMorePieces && filtered[_cursorPiece])
+            {
+                var dupCap = 0;
+                while (dupCap < 3 &&
+                       peer.CanRequestMorePieces &&
+                       _picker.ContinueAnyExistingRequest(peer, filtered, _cursorPiece, _cursorPiece, maxDuplicateRequests: 3, out var dupSeg))
+                {
+                    _enqueuer.EnqueueRequest(peer, dupSeg);
+                    dupCap++;
+                }
+            }
+
+            if (peer.CanRequestMorePieces && _tailProbePiece >= _fileStartPiece && _tailProbePiece <= _fileEndPiece && filtered[_tailProbePiece])
+            {
+                if (_picker.ContinueAnyExistingRequest(peer, filtered, _tailProbePiece, _tailProbePiece, maxDuplicateRequests: 2, out var tailDup))
+                    _enqueuer.EnqueueRequest(peer, tailDup);
+            }
+
+            // Standard endgame duplicate finish when few pieces remain
+            if (peer.CanRequestMorePieces && (InEndgameMode || filtered.TrueCount <= 4))
+            {
+                if (_picker.ContinueAnyExistingRequest(peer, filtered, 0, _data.PieceCount - 1, maxDuplicateRequests: 2, out var endSeg))
+                {
+                    InEndgameMode = true;
+                    _enqueuer.EnqueueRequest(peer, endSeg);
+                }
+            }
+        }
+    }
+
+    private int PickFromRanges(IRequester peer, ReadOnlyBitField filtered, ReadOnlySpan<ReadOnlyBitField> otherPeers, int desiredCount)
+    {
+        if (_pickBuffer.Length < desiredCount)
+            _pickBuffer = new PieceSegment[desiredCount];
+
+        var totalPicked = 0;
+        var span = _pickBuffer.AsSpan(0, desiredCount);
+
+        // 1. Immediate blocking piece
+        totalPicked += PickRange(peer, filtered, otherPeers, _cursorPiece, _cursorPiece, span, ref desiredCount);
+        if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
+
+        // 2. Tail probe piece (e.g. MP4 moov / MKV cues)
+        if (_tailProbePiece >= _fileStartPiece && _tailProbePiece <= _fileEndPiece)
+        {
+            var tailStart = Math.Max(_fileStartPiece, _tailProbePiece - 1);
+            totalPicked += PickRange(peer, filtered, otherPeers, tailStart, _tailProbePiece, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
+            if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
+        }
+
+        // 3. Compact immediate lookahead (+1..+4 pieces)
+        if (_cursorPiece < _fileEndPiece)
+        {
+            var fastStart = Math.Min(_fileEndPiece, _cursorPiece + 1);
+            var fastEnd = Math.Min(_fileEndPiece, _cursorPiece + FastAheadPieces);
+            totalPicked += PickRange(peer, filtered, otherPeers, fastStart, fastEnd, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
+            if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
+        }
+
+        // 4. Rolling read-ahead buffer (+5..+16 pieces)
+        if (_cursorPiece + FastAheadPieces < _fileEndPiece)
+        {
+            var warmStart = Math.Min(_fileEndPiece, _cursorPiece + FastAheadPieces + 1);
+            var warmEnd = Math.Min(_fileEndPiece, _cursorPiece + WarmAheadPieces);
+            totalPicked += PickRange(peer, filtered, otherPeers, warmStart, warmEnd, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
+            if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
+        }
+
+        // 5. Remaining pieces in the file and any companion files (subtitles with High priority)
+        totalPicked += PickRange(peer, filtered, otherPeers, _fileStartPiece, _fileEndPiece, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
+        if (desiredCount > 0 && peer.CanRequestMorePieces && _data != null)
+        {
+            totalPicked += PickRange(peer, filtered, otherPeers, 0, _data.PieceCount - 1, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
+        }
+
+        return totalPicked;
+    }
+
+    private int PickRange(
+        IRequester peer,
+        ReadOnlyBitField filtered,
+        ReadOnlySpan<ReadOnlyBitField> otherPeers,
+        int startIndex,
+        int endIndex,
+        Span<PieceSegment> buffer,
+        ref int remaining)
+    {
+        if (remaining <= 0 || endIndex < startIndex || buffer.Length == 0)
+            return 0;
+
+        var picked = _picker.PickPiece(peer, filtered, otherPeers, startIndex, endIndex, buffer);
+        if (picked > 0)
+        {
+            _enqueuer!.EnqueueRequests(peer, buffer[..picked]);
+            remaining -= picked;
+        }
+        return picked;
+    }
+
+    private ReadOnlyBitField ApplyIgnorables(ReadOnlyBitField available)
+    {
+        var temp = _tempAvailable!;
+        temp.From(available);
+        foreach (var ig in _ignorables)
+            temp.NAnd(ig);
+        return temp;
+    }
+
+    public bool ValidatePiece(IRequester peer, PieceSegment pieceSegment, out bool pieceComplete, HashSet<IRequester> peersInvolved)
+    {
+        lock (_sync)
+        {
+            return _picker.ValidatePiece(peer, pieceSegment, out pieceComplete, peersInvolved);
+        }
+    }
+
+    public bool IsInteresting(IRequester peer, ReadOnlyBitField bitField)
+    {
+        lock (_sync)
+        {
+            if (_data == null) return false;
+            return _picker.IsInteresting(peer, ApplyIgnorables(bitField));
+        }
+    }
+
+    public void CancelRequests(IRequester peer, int startPieceIndex, int endPieceIndex)
+    {
+        lock (_sync)
+        {
+            if (_data == null || _enqueuer == null) return;
+            var buf = new PieceSegment[Math.Max(16, _picker.CurrentRequestCount())];
+            var count = _picker.CancelRequests(peer, startPieceIndex, endPieceIndex, buf);
+            if (count > 0)
+                _enqueuer.EnqueueCancellations(peer, buf.AsSpan(0, count));
+        }
+    }
+
+    public void RequestRejected(IRequester peer, PieceSegment pieceRequest)
+    {
+        lock (_sync)
+        {
+            _picker.RequestRejected(peer, pieceRequest);
+        }
+    }
+
+    public int CurrentRequestCount()
+    {
+        lock (_sync)
+        {
+            return _picker.CurrentRequestCount();
+        }
+    }
+}
