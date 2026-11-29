@@ -6,10 +6,10 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
-using Magnet2Torrent.Controls;
-using Magnet2Torrent.Models;
+using MyTorrent.Controls;
+using MyTorrent.Models;
 
-namespace Magnet2Torrent.Views;
+namespace MyTorrent.Views;
 
 public partial class PlayerWindow : Window
 {
@@ -68,7 +68,7 @@ public partial class PlayerWindow : Window
 
     public void ShowConnecting(string title)
     {
-        Title = string.IsNullOrWhiteSpace(title) ? "Magnet2Torrent Player" : $"{title} — Magnet2Torrent Player";
+        Title = string.IsNullOrWhiteSpace(title) ? "MyTorrent Player" : $"{title} — MyTorrent Player";
         PlayerControl.ShowConnecting(title);
     }
 

@@ -10,10 +10,10 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using LibVLCSharp.Shared;
 using LibVLCSharp.Shared.Structures;
-using Magnet2Torrent.Models;
+using MyTorrent.Models;
 using Microsoft.Win32;
 
-namespace Magnet2Torrent.Controls;
+namespace MyTorrent.Controls;
 
 public sealed class TrackItem
 {

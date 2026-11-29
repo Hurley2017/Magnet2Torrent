@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace Magnet2Torrent.Models;
+namespace MyTorrent.Models;
 
 public sealed class ProviderInfo
 {

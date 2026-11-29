@@ -1,9 +1,9 @@
 using System;
 using System.IO;
 using System.Text.Json;
-using Magnet2Torrent.Models;
+using MyTorrent.Models;
 
-namespace Magnet2Torrent.Services;
+namespace MyTorrent.Services;
 
 public sealed class SettingsService
 {
@@ -18,17 +18,38 @@ public sealed class SettingsService
 
     public SettingsService()
     {
-        AppDataDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Magnet2Torrent");
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        AppDataDirectory = Path.Combine(localAppData, "MyTorrent");
         Directory.CreateDirectory(AppDataDirectory);
         SettingsFilePath = Path.Combine(AppDataDirectory, "settings.json");
+        MigrateLegacyDataIfNeeded(localAppData);
+    }
+
+    private void MigrateLegacyDataIfNeeded(string localAppData)
+    {
+        try
+        {
+            var legacyDir = Path.Combine(localAppData, "Magnet2Torrent");
+            if (!Directory.Exists(legacyDir)) return;
+
+            foreach (var file in new[] { "settings.json", "downloads.json" })
+            {
+                var src = Path.Combine(legacyDir, file);
+                var dst = Path.Combine(AppDataDirectory, file);
+                if (File.Exists(src) && !File.Exists(dst))
+                    File.Copy(src, dst);
+            }
+        }
+        catch
+        {
+            // Ignore non-fatal migration errors
+        }
     }
 
     public static string GetDefaultDownloadDirectory()
     {
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var downloads = Path.Combine(userProfile, "Downloads", "Magnet2Torrent");
+        var downloads = Path.Combine(userProfile, "Downloads", "MyTorrent");
         return downloads;
     }
 

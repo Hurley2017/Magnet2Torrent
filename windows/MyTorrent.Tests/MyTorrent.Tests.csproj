@@ -14,7 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Magnet2Torrent\Magnet2Torrent.csproj" />
+    <ProjectReference Include="..\MyTorrent\MyTorrent.csproj" />
   </ItemGroup>
 
 </Project>

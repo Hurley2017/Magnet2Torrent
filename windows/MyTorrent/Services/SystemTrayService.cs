@@ -3,7 +3,7 @@ using System.IO;
 using Drawing = System.Drawing;
 using WinForms = System.Windows.Forms;
 
-namespace Magnet2Torrent.Services;
+namespace MyTorrent.Services;
 
 public sealed class SystemTrayService : IDisposable
 {
@@ -20,7 +20,7 @@ public sealed class SystemTrayService : IDisposable
     public SystemTrayService()
     {
         var menu = new WinForms.ContextMenuStrip();
-        var openItem = new WinForms.ToolStripMenuItem("Open Magnet2Torrent");
+        var openItem = new WinForms.ToolStripMenuItem("Open MyTorrent");
         openItem.Click += (_, _) => RestoreRequested?.Invoke();
 
         _showPlayerItem = new WinForms.ToolStripMenuItem("Show Video Player");
@@ -41,7 +41,7 @@ public sealed class SystemTrayService : IDisposable
         _ownedIcon = LoadTrayIcon();
         _notifyIcon = new WinForms.NotifyIcon
         {
-            Text = "Magnet2Torrent",
+            Text = "MyTorrent",
             Icon = _ownedIcon ?? Drawing.SystemIcons.Application,
             ContextMenuStrip = menu,
             Visible = false
@@ -76,7 +76,7 @@ public sealed class SystemTrayService : IDisposable
     public void ShowInTrayForPlayer(string? streamTitle, int activeDownloadsCount, bool showBalloon = true)
     {
         var label = string.IsNullOrWhiteSpace(streamTitle)
-            ? "Magnet2Torrent — Playing video"
+            ? "MyTorrent — Playing video"
             : $"Playing: {streamTitle}";
         _notifyIcon.Text = label.Length > 63 ? label[..63] : label;
         _showPlayerItem.Enabled = true;
@@ -87,8 +87,8 @@ public sealed class SystemTrayService : IDisposable
         {
             _notifyIcon.ShowBalloonTip(
                 2500,
-                "Magnet2Torrent minimized to tray",
-                "Video playback continues in the player window. Click tray icon to reopen Magnet2Torrent.",
+                "MyTorrent minimized to tray",
+                "Video playback continues in the player window. Click tray icon to reopen MyTorrent.",
                 WinForms.ToolTipIcon.Info);
         }
     }

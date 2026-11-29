@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Input;
-using Magnet2Torrent.Models;
+using MyTorrent.Models;
 
-namespace Magnet2Torrent.Views;
+namespace MyTorrent.Views;
 
 public partial class FilePickerWindow : Window
 {

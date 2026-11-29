@@ -30,7 +30,7 @@ export function AdvisoryBanner({ termsAccepted, onResetTerms }: AdvisoryBannerPr
 
           <div className="mt-2.5 border border-zinc-800 bg-[#121216] p-4 text-xs leading-relaxed text-zinc-300">
             <p className="mb-2">
-              <strong className="text-white">Anti-Piracy Policy:</strong> Magnet2Torrent is an
+              <strong className="text-white">Anti-Piracy Policy:</strong> MyTorrent is an
               open-source index aggregator built solely for legal file sharing (Linux distributions,
               Creative Commons media, public-domain works, and open datasets).
             </p>

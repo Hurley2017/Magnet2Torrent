@@ -8,12 +8,12 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Magnet2Torrent.Models;
+using MyTorrent.Models;
 using MonoTorrent;
 using MonoTorrent.Client;
 using MonoTorrent.Streaming;
 
-namespace Magnet2Torrent.Services;
+namespace MyTorrent.Services;
 
 public sealed record ActiveStreamHandle(
     string Title,
@@ -84,7 +84,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
     {
         _appDataDir = settingsService.AppDataDirectory;
         _downloadsManifestPath = Path.Combine(_appDataDir, "downloads.json");
-        _streamTempRoot = Path.Combine(Path.GetTempPath(), "Magnet2Torrent-Streams");
+        _streamTempRoot = Path.Combine(Path.GetTempPath(), "MyTorrent-Streams");
         Directory.CreateDirectory(_streamTempRoot);
 
         var httpPort = AllocateLoopbackPort();

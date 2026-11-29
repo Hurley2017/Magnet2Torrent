@@ -1,7 +1,7 @@
-<Window x:Class="Magnet2Torrent.MainWindow"
+<Window x:Class="MyTorrent.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Magnet2Torrent"
+        Title="MyTorrent"
         Width="1280"
         Height="860"
         MinWidth="920"
@@ -32,9 +32,8 @@
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="MAGNET" FontSize="26" FontWeight="Black" Foreground="#FFFFFF" />
-                                    <TextBlock Text="2" FontSize="26" FontWeight="Black" Foreground="#EF4444" />
-                                    <TextBlock Text="TORRENT" FontSize="26" FontWeight="Black" Foreground="#FFFFFF" />
+                                    <TextBlock Text="MY" FontSize="26" FontWeight="Black" Foreground="#FFFFFF" />
+                                    <TextBlock Text="TORRENT" FontSize="26" FontWeight="Black" Foreground="#EF4444" />
                                 </StackPanel>
                             </ControlTemplate>
                         </Button.Template>
@@ -69,7 +68,7 @@
                                     </Border>
                                     <TextBlock Text="LEGAL P2P DISTRIBUTION ONLY." FontSize="26" FontWeight="Black" TextWrapping="Wrap" Margin="0,14,0,0" />
                                     <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="#D4D4D8" Margin="0,10,0,0">
-                                        Magnet2Torrent combines multi-source BitTorrent search, a built-in media player, and a minimal local torrent downloader strictly for open-source and public-domain distribution.
+                                        MyTorrent combines multi-source BitTorrent search, a dedicated media player, and a minimal local torrent downloader strictly for open-source and public-domain distribution.
                                     </TextBlock>
                                 </StackPanel>
                                 <TextBlock DockPanel.Dock="Bottom" Text="ACCEPT THE TERMS TO UNLOCK SEARCH, PLAYER &amp; DOWNLOADER"
@@ -106,7 +105,7 @@
                             <Border Margin="0,16,0,14" BorderBrush="#27272A" BorderThickness="1" Background="#09090B" Padding="12">
                                 <CheckBox x:Name="AcceptTermsCheck" Foreground="#E4E4E7" FontSize="13" Checked="AcceptTermsCheck_Changed" Unchecked="AcceptTermsCheck_Changed">
                                     <TextBlock TextWrapping="Wrap" Margin="6,0,0,0">
-                                        I accept the Legal Disclaimer &amp; Terms of Use and confirm I will use Magnet2Torrent solely for lawful transfers.
+                                        I accept the Legal Disclaimer &amp; Terms of Use and confirm I will use MyTorrent solely for lawful transfers.
                                     </TextBlock>
                                 </CheckBox>
                             </Border>
@@ -421,7 +420,7 @@
                     <Border Margin="0,8,0,2" BorderBrush="#27272A" BorderThickness="1" Background="#121216" Padding="14">
                         <StackPanel>
                             <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,6">
-                                Anti-Piracy Policy: Magnet2Torrent is built solely for legitimate P2P sharing (Linux ISOs, Creative Commons media, public-domain works, and open datasets).
+                                Anti-Piracy Policy: MyTorrent is built solely for legitimate P2P sharing (Linux ISOs, Creative Commons media, public-domain works, and open datasets).
                             </TextBlock>
                             <TextBlock Text="• All P2P streaming and downloads run strictly locally on your device; users bear sole legal responsibility." FontSize="12" Foreground="#D4D4D8" />
                             <DockPanel x:Name="RevokeConsentRow" Margin="0,10,0,0" LastChildFill="False" Visibility="Collapsed">

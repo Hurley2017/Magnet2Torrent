@@ -7,11 +7,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <AssemblyName>Magnet2Torrent</AssemblyName>
-    <RootNamespace>Magnet2Torrent</RootNamespace>
+    <AssemblyName>MyTorrent</AssemblyName>
+    <RootNamespace>MyTorrent</RootNamespace>
     <Version>2.0.0</Version>
-    <Product>Magnet2Torrent</Product>
-    <Company>Magnet2Torrent</Company>
+    <Product>MyTorrent</Product>
+    <Company>MyTorrent</Company>
     <Description>Minimal Windows-native BitTorrent search, built-in stream player, and magnet download client.</Description>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
   </PropertyGroup>

@@ -3,9 +3,9 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Magnet2Torrent", "Magnet2Torrent\Magnet2Torrent.csproj", "{A5D5AD00-A4D7-4163-AC51-8F4B4DBFDDD5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyTorrent", "MyTorrent\MyTorrent.csproj", "{A5D5AD00-A4D7-4163-AC51-8F4B4DBFDDD5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Magnet2Torrent.Tests", "Magnet2Torrent.Tests\Magnet2Torrent.Tests.csproj", "{DA3EEE4F-2DD5-466A-BB14-3AF15040292D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyTorrent.Tests", "MyTorrent.Tests\MyTorrent.Tests.csproj", "{DA3EEE4F-2DD5-466A-BB14-3AF15040292D}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

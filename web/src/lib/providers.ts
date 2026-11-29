@@ -566,7 +566,7 @@ export async function resolveMagnetLink(descUrl: string, title = ''): Promise<st
 
   const hashText = $('.infohash-box span').first().text().trim();
   if (/^[A-Fa-f0-9]{40}$/.test(hashText)) {
-    return buildMagnet(hashText, title || 'Magnet2Torrent');
+    return buildMagnet(hashText, title || 'MyTorrent');
   }
 
   const rawMatch = html.match(/magnet:\?xt=urn:btih:[A-Za-z0-9]{32,40}[^"'\s<>]*/i);

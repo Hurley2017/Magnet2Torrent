@@ -1,4 +1,4 @@
-<UserControl x:Class="Magnet2Torrent.Controls.BuiltInPlayerControl"
+<UserControl x:Class="MyTorrent.Controls.BuiltInPlayerControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
@@ -40,7 +40,7 @@
 
                         <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
                             <TextBlock x:Name="TitleText"
-                                       Text="Magnet2Torrent Player"
+                                       Text="MyTorrent Player"
                                        FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF"
                                        TextTrimming="CharacterEllipsis" />
                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">

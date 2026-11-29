@@ -6,12 +6,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 
-namespace Magnet2Torrent;
+namespace MyTorrent;
 
 public partial class App : Application
 {
-    private const string MutexName = "Local\\Magnet2Torrent_SingleInstance_Mutex_v2";
-    private const string PipeName = "Magnet2Torrent_SingleInstance_Pipe_v2";
+    private const string MutexName = "Local\\MyTorrent_SingleInstance_Mutex_v2";
+    private const string PipeName = "MyTorrent_SingleInstance_Pipe_v2";
 
     private Mutex? _instanceMutex;
     private CancellationTokenSource? _pipeCts;

@@ -10,9 +10,9 @@ import {
 } from '@/lib/catalog';
 import { AdvisoryBanner } from './AdvisoryBanner';
 
-const TERMS_STORAGE_KEY = 'm2t_terms_accepted_v1';
+const TERMS_STORAGE_KEY = 'mytorrent_terms_accepted_v1';
 const WINDOWS_SETUP_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/download/v2.0.0/Magnet2Torrent-Setup-2.0.0.exe';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/download/v2.0.0/MyTorrent-Setup-2.0.0.exe';
 const WINDOWS_RELEASE_URL =
   'https://github.com/Hurley2017/Magnet2Torrent/releases/tag/v2.0.0';
 const CLI_INSTALL_COMMAND =
@@ -610,7 +610,7 @@ export function MagnetSearch() {
                 }}
                 className="transition hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red-500"
               >
-                MAGNET<span className="text-red-500">2</span>TORRENT
+                MY<span className="text-red-500">TORRENT</span>
               </a>
             </h1>
           </div>
@@ -647,9 +647,9 @@ export function MagnetSearch() {
           </div>
         </header>
 
-        {/* Windows Native App Download Bar with Info Button */}
+        {/* Windows Native App Promo Bar with Info Button */}
         <aside
-          aria-label="Magnet2Torrent Windows Desktop Client Download"
+          aria-label="MyTorrent Windows Desktop Client Info"
           className="mb-6 border border-zinc-800 bg-[#0d0d11]"
         >
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
@@ -658,27 +658,19 @@ export function MagnetSearch() {
                 WINDOWS v2.0
               </span>
               <span className="text-zinc-200">
-                Get the native Windows app with{' '}
-                <strong className="font-semibold text-white">Built-in Stream Player</strong> &amp;{' '}
+                Get the native <strong className="font-semibold text-white">MyTorrent</strong> app with{' '}
+                <strong className="font-semibold text-white">Dedicated Stream Player</strong> &amp;{' '}
                 <strong className="font-semibold text-white">Torrent Downloader</strong>.
               </span>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <a
-                href={WINDOWS_SETUP_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[36px] items-center rounded-md border border-red-700/80 bg-red-700 px-3 py-1.5 font-mono text-[11px] font-bold tracking-wider text-white uppercase transition hover:bg-red-600"
-              >
-                Download Setup .exe
-              </a>
               <button
                 type="button"
                 onClick={() => setCliAdOpen((open) => !open)}
                 aria-expanded={cliAdOpen}
                 aria-controls="cli-promo-panel"
-                aria-label="Magnet2Torrent Windows native app features and installer options"
+                aria-label="MyTorrent Windows native app features and installer options"
                 title="Windows App Info"
                 className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-red-500 ${
                   cliAdOpen
@@ -756,7 +748,7 @@ export function MagnetSearch() {
                   LEGAL P2P DISTRIBUTION ONLY.
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-zinc-300">
-                  Magnet2Torrent indexes public BitTorrent sources strictly for open-source
+                  MyTorrent indexes public BitTorrent sources strictly for open-source
                   software, Linux distributions, Creative Commons works, and public-domain media.
                 </p>
               </div>
@@ -1142,7 +1134,7 @@ export function MagnetSearch() {
         )}
 
         <footer className="mt-14 border-t border-zinc-800 pt-5 text-center font-mono text-[11px] text-zinc-400">
-          MAGNET2TORRENT // MIT LICENSE // STRICTLY FOR LEGAL &amp; OPEN-SOURCE P2P TRANSFERS
+          MYTORRENT // MIT LICENSE // STRICTLY FOR LEGAL &amp; OPEN-SOURCE P2P TRANSFERS
         </footer>
       </main>
     </div>

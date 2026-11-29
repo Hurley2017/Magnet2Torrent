@@ -10,9 +10,9 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using HtmlAgilityPack;
-using Magnet2Torrent.Models;
+using MyTorrent.Models;
 
-namespace Magnet2Torrent.Services;
+namespace MyTorrent.Services;
 
 public sealed partial class SearchService
 {
@@ -86,7 +86,7 @@ public sealed partial class SearchService
     {
         var clean = (infoHash ?? string.Empty).Trim();
         var tr = string.Join("&", DefaultTrackers.Select(t => $"tr={Uri.EscapeDataString(t)}"));
-        var dn = Uri.EscapeDataString(string.IsNullOrWhiteSpace(title) ? "Magnet2Torrent" : title);
+        var dn = Uri.EscapeDataString(string.IsNullOrWhiteSpace(title) ? "MyTorrent" : title);
         return $"magnet:?xt=urn:btih:{clean}&dn={dn}&{tr}";
     }
 
@@ -1063,7 +1063,7 @@ public sealed partial class SearchService
 
         var hashSpan = htmlDoc.DocumentNode.SelectSingleNode("//*[contains(@class,'infohash-box')]//span")?.InnerText?.Trim();
         if (!string.IsNullOrWhiteSpace(hashSpan) && HexHashRegex().IsMatch(hashSpan))
-            return BuildMagnet(hashSpan, string.IsNullOrWhiteSpace(title) ? "Magnet2Torrent" : title);
+            return BuildMagnet(hashSpan, string.IsNullOrWhiteSpace(title) ? "MyTorrent" : title);
 
         var rawMatch = RawMagnetRegex().Match(html);
         if (rawMatch.Success) return WebUtility.HtmlDecode(rawMatch.Value);

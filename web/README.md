@@ -1,9 +1,9 @@
-# Magnet2Torrent Web
+# MyTorrent Web
 
-Text-first editorial-console web port of [Magnet2Torrent CLI](../README.md) built with **Next.js App Router**, **TypeScript**, and **Tailwind CSS**, deployed on **Vercel**.
+Text-first editorial-console web portal for [MyTorrent](../README.md) built with **Next.js App Router**, **TypeScript**, and **Tailwind CSS**, deployed on **Vercel**.
 
 > [!WARNING]
-> **Anti-Piracy & Legal Advisory**: Magnet2Torrent is strictly intended for legal, open-source, and public-domain P2P file sharing (such as Linux distributions and Creative Commons media). Do **not** use this software for copyright infringement or piracy. See [DISCLAIMER.md](../DISCLAIMER.md).
+> **Anti-Piracy & Legal Advisory**: MyTorrent is strictly intended for legal, open-source, and public-domain P2P file sharing (such as Linux distributions and Creative Commons media). Do **not** use this software for copyright infringement or piracy. See [DISCLAIMER.md](../DISCLAIMER.md).
 
 ## Highlights
 

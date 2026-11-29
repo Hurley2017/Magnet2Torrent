@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
-using Magnet2Torrent.Models;
-using Magnet2Torrent.Services;
+using MyTorrent.Models;
+using MyTorrent.Services;
 using Xunit;
 
-namespace Magnet2Torrent.Tests;
+namespace MyTorrent.Tests;
 
 public class CoreServicesTests
 {
@@ -130,12 +130,12 @@ public class CoreServicesTests
                 };
                 var dict = new System.Windows.ResourceDictionary
                 {
-                    Source = new Uri("pack://application:,,,/Magnet2Torrent;component/Themes/DarkTheme.xaml", UriKind.Absolute)
+                    Source = new Uri("pack://application:,,,/MyTorrent;component/Themes/DarkTheme.xaml", UriKind.Absolute)
                 };
                 if (app.Resources.MergedDictionaries.Count == 0)
                     app.Resources.MergedDictionaries.Add(dict);
 
-                var player = new Magnet2Torrent.Controls.BuiltInPlayerControl();
+                var player = new MyTorrent.Controls.BuiltInPlayerControl();
                 var host = new System.Windows.Window
                 {
                     Width = 800,
@@ -217,13 +217,13 @@ public class CoreServicesTests
                 };
                 var dict = new System.Windows.ResourceDictionary
                 {
-                    Source = new Uri("pack://application:,,,/Magnet2Torrent;component/Themes/DarkTheme.xaml", UriKind.Absolute)
+                    Source = new Uri("pack://application:,,,/MyTorrent;component/Themes/DarkTheme.xaml", UriKind.Absolute)
                 };
                 if (app.Resources.MergedDictionaries.Count == 0)
                     app.Resources.MergedDictionaries.Add(dict);
 
                 var stopCalled = false;
-                var playerWindow = new Magnet2Torrent.Views.PlayerWindow(() =>
+                var playerWindow = new MyTorrent.Views.PlayerWindow(() =>
                 {
                     stopCalled = true;
                     return Task.CompletedTask;

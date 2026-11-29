@@ -13,12 +13,12 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Magnet2Torrent.Models;
-using Magnet2Torrent.Services;
-using Magnet2Torrent.Views;
+using MyTorrent.Models;
+using MyTorrent.Services;
+using MyTorrent.Views;
 using Microsoft.Win32;
 
-namespace Magnet2Torrent;
+namespace MyTorrent;
 
 public partial class MainWindow : Window
 {
@@ -917,7 +917,7 @@ public partial class MainWindow : Window
     {
         SwitchToTab(true);
         var choice = MessageBox.Show(
-            "Open incoming magnet link in Magnet2Torrent:\n\nYes = Download to your folder\nNo = Stream directly in Built-in Player\nCancel = Paste only",
+            "Open incoming magnet link in MyTorrent:\n\nYes = Download to your folder\nNo = Stream directly in Video Player\nCancel = Paste only",
             "Incoming Magnet Link",
             MessageBoxButton.YesNoCancel,
             MessageBoxImage.Question);
