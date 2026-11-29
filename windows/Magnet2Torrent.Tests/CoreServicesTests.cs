@@ -82,15 +82,19 @@ public class CoreServicesTests
             var vm = await engine.StartDownloadAsync(magnet, "Big Buck Bunny Test", tempDir);
             Assert.NotNull(vm);
             Assert.Equal("Big Buck Bunny Test", vm.Name);
+            Assert.True(engine.HasActiveDownloads);
 
-            await engine.PauseDownloadAsync(vm.Id);
+            await engine.PauseAllActiveDownloadsAsync();
             Assert.True(vm.IsPaused);
+            Assert.False(engine.HasActiveDownloads);
 
             await engine.ResumeDownloadAsync(vm.Id);
             Assert.False(vm.IsPaused);
+            Assert.True(engine.HasActiveDownloads);
 
             await engine.RemoveDownloadAsync(vm.Id, deleteData: true);
             Assert.DoesNotContain(engine.Downloads, d => d.Id == vm.Id);
+            Assert.False(engine.HasActiveDownloads);
         }
         finally
         {

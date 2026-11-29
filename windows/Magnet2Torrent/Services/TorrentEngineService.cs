@@ -59,6 +59,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
     private readonly string _streamTempRoot;
     private readonly ClientEngine _engine;
     private readonly Dictionary<string, TorrentManager> _downloadManagers = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _pausedDownloadIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<IHttpStream> _activeHttpStreams = new();
     private readonly SemaphoreSlim _streamLock = new(1, 1);
 
@@ -68,6 +69,13 @@ public sealed class TorrentEngineService : IAsyncDisposable
 
     public ObservableCollection<DownloadItemViewModel> Downloads { get; } = new();
     public string ActiveStreamTitle { get; private set; } = string.Empty;
+
+    public int ActiveDownloadCount => _downloadManagers.Count(kvp =>
+        !_pausedDownloadIds.Contains(kvp.Key) &&
+        !kvp.Value.Complete &&
+        kvp.Value.State is TorrentState.Starting or TorrentState.Metadata or TorrentState.FetchingHashes or TorrentState.Hashing or TorrentState.Downloading);
+
+    public bool HasActiveDownloads => ActiveDownloadCount > 0;
 
     public event Action<StreamStatsSnapshot>? ActiveStreamStatsUpdated;
     public event Action<string>? EngineError;
@@ -147,6 +155,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 var manager = await AddDownloadInternalAsync(magnet, entry.Id, entry.Name, entry.SaveDirectory, startImmediately: !entry.Paused);
                 if (entry.Paused)
                 {
+                    _pausedDownloadIds.Add(entry.Id);
                     var vm = Downloads.FirstOrDefault(d => d.Id == entry.Id);
                     if (vm != null)
                     {
@@ -280,19 +289,24 @@ public sealed class TorrentEngineService : IAsyncDisposable
 
     public async Task PauseDownloadAsync(string id)
     {
-        if (!_downloadManagers.TryGetValue(id, out var manager)) return;
-        await manager.PauseAsync();
+        _pausedDownloadIds.Add(id);
         var vm = Downloads.FirstOrDefault(d => d.Id == id);
         if (vm != null)
         {
             vm.IsPaused = true;
             vm.StateText = "Paused";
         }
+        if (!_downloadManagers.TryGetValue(id, out var manager)) return;
+        if (!manager.HasMetadata)
+            await manager.StopAsync(TimeSpan.FromSeconds(1));
+        else
+            await manager.PauseAsync();
         SaveDownloadsManifest();
     }
 
     public async Task ResumeDownloadAsync(string id)
     {
+        _pausedDownloadIds.Remove(id);
         if (!_downloadManagers.TryGetValue(id, out var manager)) return;
         await manager.StartAsync();
         var vm = Downloads.FirstOrDefault(d => d.Id == id);
@@ -304,13 +318,26 @@ public sealed class TorrentEngineService : IAsyncDisposable
         SaveDownloadsManifest();
     }
 
+    public async Task PauseAllActiveDownloadsAsync()
+    {
+        foreach (var pair in _downloadManagers.ToList())
+        {
+            if (!_pausedDownloadIds.Contains(pair.Key) &&
+                pair.Value.State is not (TorrentState.Paused or TorrentState.Stopped))
+            {
+                await PauseDownloadAsync(pair.Key);
+            }
+        }
+    }
+
     public async Task RemoveDownloadAsync(string id, bool deleteData)
     {
+        _pausedDownloadIds.Remove(id);
         if (_downloadManagers.TryGetValue(id, out var manager))
         {
             try
             {
-                await manager.StopAsync();
+                await manager.StopAsync(TimeSpan.FromSeconds(1));
                 await _engine.RemoveAsync(
                     manager,
                     deleteData ? RemoveMode.CacheDataAndDownloadedData : RemoveMode.CacheDataOnly);
@@ -590,17 +617,18 @@ public sealed class TorrentEngineService : IAsyncDisposable
 
                     vm.ProgressPct = Math.Round(mgr.Progress, 1);
                     vm.IsComplete = mgr.Complete || mgr.Progress >= 100.0;
-                    vm.IsPaused = mgr.State is TorrentState.Paused or TorrentState.Stopped;
+                    var isUserPaused = _pausedDownloadIds.Contains(vm.Id);
+                    vm.IsPaused = isUserPaused || mgr.State is TorrentState.Paused or TorrentState.Stopped;
                     vm.StateText = mgr.State switch
                     {
-                        TorrentState.Metadata => "Fetching Metadata",
+                        TorrentState.Metadata => isUserPaused ? "Paused" : "Fetching Metadata",
                         TorrentState.Hashing => "Checking",
                         TorrentState.Downloading => vm.IsComplete ? "Completed" : "Downloading",
                         TorrentState.Seeding => "Completed · Seeding",
                         TorrentState.Paused => "Paused",
-                        TorrentState.Stopped => vm.IsComplete ? "Completed" : "Stopped",
+                        TorrentState.Stopped => vm.IsComplete ? "Completed" : (isUserPaused ? "Paused" : "Stopped"),
                         TorrentState.Error => $"Error: {mgr.Error?.Reason}",
-                        _ => mgr.State.ToString()
+                        _ => isUserPaused ? "Paused" : mgr.State.ToString()
                     };
 
                     var totalBytes = mgr.Torrent?.Size ?? 0;
@@ -615,11 +643,11 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 }
 
                 var activeMgr = _tempStreamManager ?? _downloadManagers.Values.FirstOrDefault(m => m.Name == ActiveStreamTitle);
-                if (activeMgr != null && _activeHttpStreams.Count > 0)
+                if (activeMgr != null && (_activeHttpStreams.Count > 0 || !string.IsNullOrEmpty(ActiveStreamTitle)))
                 {
                     var label = activeMgr.HasMetadata
                         ? $"↓ {SearchService.HumanizeSize(activeMgr.Monitor.DownloadRate)}/s  ·  Peers: {activeMgr.OpenConnections}  ·  {activeMgr.Progress:0.0}%"
-                        : "Connecting to P2P swarm…";
+                        : $"Connecting to P2P swarm… (Peers: {activeMgr.OpenConnections})";
                     ActiveStreamStatsUpdated?.Invoke(new StreamStatsSnapshot(
                         activeMgr.State.ToString(),
                         label,

@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private readonly SettingsService _settingsService = new();
     private readonly SearchService _searchService = new();
     private readonly TorrentEngineService _torrentEngine;
+    private readonly SystemTrayService _trayService;
     private readonly AppSettings _settings;
 
     private readonly Stack<(string Query, SearchResponse? Data)> _history = new();
@@ -39,9 +40,12 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _streamCts;
     private ActiveStreamHandle? _currentStream;
     private bool _showingDownloads;
+    private bool _forceClosing;
+    private bool _isShuttingDown;
 
-    private WindowStyle _savedWindowStyle;
-    private WindowState _savedWindowState;
+    private WindowStyle _savedWindowStyle = WindowStyle.SingleBorderWindow;
+    private WindowState _savedWindowState = WindowState.Normal;
+    private ResizeMode _savedResizeMode = ResizeMode.CanResize;
 
     public MainWindow(string? initialMagnet = null)
     {
@@ -49,13 +53,22 @@ public partial class MainWindow : Window
         _pendingExternalMagnet = initialMagnet;
         _settings = _settingsService.Load();
         _torrentEngine = new TorrentEngineService(_settingsService);
+        _trayService = new SystemTrayService();
+
+        _trayService.RestoreRequested += () => Dispatcher.BeginInvoke(RestoreFromTray);
+        _trayService.PauseAllRequested += () => Dispatcher.BeginInvoke(async () =>
+        {
+            await _torrentEngine.PauseAllActiveDownloadsAsync();
+            _trayService.UpdateDownloadCount(_torrentEngine.ActiveDownloadCount);
+        });
+        _trayService.ExitRequested += () => Dispatcher.BeginInvoke(async () => await ShutdownCompletelyAsync());
 
         RosterItemsControl.ItemsSource = SearchService.Providers;
         DownloadsListControl.ItemsSource = _torrentEngine.Downloads;
         ((INotifyCollectionChanged)_torrentEngine.Downloads).CollectionChanged += (_, _) => UpdateDownloadsTabBadge();
         UpdateFolderDisplay();
 
-        _torrentEngine.ActiveStreamStatsUpdated += snap => PlayerView.UpdateStreamStats(snap.SpeedText);
+        _torrentEngine.ActiveStreamStatsUpdated += snap => PlayerView.UpdateStreamStats(snap.SpeedText, snap.BufferedPct);
         _torrentEngine.EngineError += msg => Dispatcher.BeginInvoke(() => ShowAlert(msg));
 
         PlayerView.CloseRequested += async () => await ClosePlayerViewAsync();
@@ -66,6 +79,15 @@ public partial class MainWindow : Window
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
         SizeChanged += MainWindow_SizeChanged;
+        PreviewKeyDown += MainWindow_PreviewKeyDown;
+    }
+
+    private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (PlayerView.Visibility == Visibility.Visible)
+        {
+            PlayerView.HandleHostKeyDown(e);
+        }
     }
 
     [DllImport("dwmapi.dll")]
@@ -101,8 +123,52 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        PlayerView.Dispose();
-        await _torrentEngine.DisposeAsync();
+        if (_forceClosing) return;
+
+        e.Cancel = true;
+
+        // Always stop active video playback on close
+        if (PlayerView.Visibility == Visibility.Visible || _currentStream != null)
+        {
+            await ClosePlayerViewAsync();
+        }
+
+        // If downloads are active, hide to system tray instead of exiting
+        if (_torrentEngine.HasActiveDownloads)
+        {
+            Hide();
+            _trayService.ShowInTray(_torrentEngine.ActiveDownloadCount, showBalloon: true);
+            return;
+        }
+
+        await ShutdownCompletelyAsync();
+    }
+
+    public void RestoreFromTray()
+    {
+        _trayService.HideTrayIcon();
+        Show();
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private async Task ShutdownCompletelyAsync()
+    {
+        if (_isShuttingDown) return;
+        _isShuttingDown = true;
+        try
+        {
+            await ClosePlayerViewAsync();
+            PlayerView.Dispose();
+            _trayService.Dispose();
+            await _torrentEngine.DisposeAsync();
+        }
+        finally
+        {
+            _forceClosing = true;
+            Close();
+        }
     }
 
     private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -159,6 +225,7 @@ public partial class MainWindow : Window
         var count = _torrentEngine.Downloads.Count;
         DownloadsTabBtn.Content = $"Downloads ({count})";
         EmptyDownloadsBox.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _trayService?.UpdateDownloadCount(_torrentEngine.ActiveDownloadCount);
     }
 
     private void UpdateFolderDisplay()
@@ -686,13 +753,17 @@ public partial class MainWindow : Window
         {
             _savedWindowStyle = WindowStyle;
             _savedWindowState = WindowState;
+            _savedResizeMode = ResizeMode;
             WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Normal;
             WindowState = WindowState.Maximized;
         }
         else
         {
-            WindowStyle = _savedWindowStyle;
-            WindowState = _savedWindowState == WindowState.Maximized ? WindowState.Normal : _savedWindowState;
+            ResizeMode = _savedResizeMode == 0 ? ResizeMode.CanResize : _savedResizeMode;
+            WindowStyle = _savedWindowStyle == 0 ? WindowStyle.SingleBorderWindow : _savedWindowStyle;
+            WindowState = _savedWindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
         }
     }
 

@@ -26,10 +26,7 @@ public partial class App : Application
         _instanceMutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
         if (!createdNew)
         {
-            if (!string.IsNullOrWhiteSpace(initialMagnet))
-            {
-                ForwardMagnetToPrimaryInstance(initialMagnet);
-            }
+            ForwardToPrimaryInstance(string.IsNullOrWhiteSpace(initialMagnet) ? "SHOW_WINDOW" : initialMagnet);
             Shutdown(0);
             return;
         }
@@ -42,14 +39,14 @@ public partial class App : Application
         _mainWindow.Show();
     }
 
-    private static void ForwardMagnetToPrimaryInstance(string magnetUri)
+    private static void ForwardToPrimaryInstance(string payload)
     {
         try
         {
             using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
             client.Connect(1500);
             using var writer = new StreamWriter(client) { AutoFlush = true };
-            writer.WriteLine(magnetUri);
+            writer.WriteLine(payload);
         }
         catch
         {
@@ -68,11 +65,20 @@ public partial class App : Application
                     await using var server = new NamedPipeServerStream(PipeName, PipeDirection.In);
                     await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
                     using var reader = new StreamReader(server);
-                    var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(line) &&
-                        line.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase))
+                    var line = (await reader.ReadLineAsync(ct).ConfigureAwait(false))?.Trim();
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+
+                    if (string.Equals(line, "SHOW_WINDOW", StringComparison.Ordinal))
                     {
-                        _ = Dispatcher.BeginInvoke(() => _mainWindow?.HandleExternalMagnet(line.Trim()));
+                        _ = Dispatcher.BeginInvoke(() => _mainWindow?.RestoreFromTray());
+                    }
+                    else if (line.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _ = Dispatcher.BeginInvoke(() =>
+                        {
+                            _mainWindow?.RestoreFromTray();
+                            _mainWindow?.HandleExternalMagnet(line);
+                        });
                     }
                 }
                 catch (OperationCanceledException)

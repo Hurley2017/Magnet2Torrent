@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -22,6 +23,7 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
 {
     private readonly DispatcherTimer _uiTimer;
     private readonly DispatcherTimer _hideHudTimer;
+    private readonly DispatcherTimer _osdTimer;
     private LibVLC? _libVlc;
     private MediaPlayer? _mediaPlayer;
     private Media? _currentMedia;
@@ -29,11 +31,23 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
     private bool _isDraggingSeek;
     private bool _suppressTrackEvents;
     private bool _isFullscreen;
+    private bool _isConnectingPhase;
     private int _desiredVolume = 100;
     private bool _desiredMute;
     private float _desiredBrightness = 1.0f;
     private float _desiredRate = 1.0f;
-    private IReadOnlyList<string> _pendingSubUris = [];
+    private Win32Point _lastCursorPos = new() { X = int.MinValue, Y = int.MinValue };
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Win32Point
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out Win32Point lpPoint);
 
     private IReadOnlyList<MediaFileOption> _playlist = [];
     private int _currentTrackPos = -1;
@@ -46,21 +60,24 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
     {
         InitializeComponent();
 
-        SpeedBox.ItemsSource = new[] { "0.75x", "1.0x", "1.25x", "1.5x", "2.0x" };
-        SpeedBox.SelectedIndex = 1;
-
         _uiTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromMilliseconds(350)
+            Interval = TimeSpan.FromMilliseconds(250)
         };
         _uiTimer.Tick += UiTimer_Tick;
 
         _hideHudTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromSeconds(3.5)
+            Interval = TimeSpan.FromSeconds(3.2)
         };
         _hideHudTimer.Tick += (_, _) =>
         {
+            if (TopHud.IsMouseOver || BottomHud.IsMouseOver || AudioTrackBox.IsDropDownOpen || SubtitleBox.IsDropDownOpen || _isDraggingSeek)
+            {
+                _hideHudTimer.Stop();
+                _hideHudTimer.Start();
+                return;
+            }
             _hideHudTimer.Stop();
             if (_mediaPlayer?.IsPlaying == true)
             {
@@ -69,12 +86,17 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
             }
         };
 
-        Loaded += BuiltInPlayerControl_Loaded;
-    }
+        _osdTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(1300)
+        };
+        _osdTimer.Tick += (_, _) =>
+        {
+            _osdTimer.Stop();
+            OsdToast.Visibility = Visibility.Collapsed;
+        };
 
-    private void BuiltInPlayerControl_Loaded(object sender, RoutedEventArgs e)
-    {
-        EnsureVlcInitialized();
+        Loaded += (_, _) => EnsureVlcInitialized();
     }
 
     private void EnsureVlcInitialized()
@@ -86,23 +108,36 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         _mediaPlayer = new MediaPlayer(_libVlc);
 
         _mediaPlayer.Playing += (_, _) => Dispatcher.BeginInvoke(OnMediaPlaying);
-        _mediaPlayer.Paused += (_, _) => Dispatcher.BeginInvoke(() => PlayPauseBtn.Content = "Play");
-        _mediaPlayer.Stopped += (_, _) => Dispatcher.BeginInvoke(() => PlayPauseBtn.Content = "Play");
+        _mediaPlayer.Paused += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            PlayPauseBtn.Content = "Play";
+            WakeHud();
+        });
+        _mediaPlayer.Stopped += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            PlayPauseBtn.Content = "Play";
+            HideBuffering();
+        });
         _mediaPlayer.EndReached += (_, _) => Dispatcher.BeginInvoke(OnMediaEnded);
         _mediaPlayer.Buffering += (_, args) => Dispatcher.BeginInvoke(() =>
         {
+            var pct = Math.Clamp((int)Math.Round(args.Cache), 0, 100);
             if (args.Cache < 99.5f)
             {
-                ShowStatus($"Buffering… {args.Cache:0}%");
+                ShowBuffering("Buffering stream…", pct);
             }
             else
             {
-                HideStatus();
+                _isConnectingPhase = false;
+                HideBuffering();
             }
         });
         _mediaPlayer.EncounteredError += (_, _) => Dispatcher.BeginInvoke(() =>
         {
-            ShowStatus("Playback error — torrent may have no active peers or unsupported media.");
+            _isConnectingPhase = false;
+            HideBuffering();
+            ShowOsd("Playback error — check swarm peers or media format");
+            WakeHud();
         });
         _mediaPlayer.ESAdded += (_, _) => Dispatcher.BeginInvoke(RefreshTracks);
 
@@ -112,18 +147,24 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
     public void ShowConnecting(string title)
     {
         EnsureVlcInitialized();
+        _isConnectingPhase = true;
         TitleText.Text = title;
         StreamStatsText.Text = "Connecting to swarm…";
         TrackBadgeText.Visibility = Visibility.Collapsed;
         PrevTrackBtn.Visibility = Visibility.Collapsed;
         NextTrackBtn.Visibility = Visibility.Collapsed;
-        ShowStatus("Connecting to P2P swarm & loading metadata…");
+        ShowBuffering("Connecting to peers…", 0);
+        _uiTimer.Start();
         WakeHud();
     }
 
-    public void UpdateStreamStats(string statsText)
+    public void UpdateStreamStats(string statsText, double bufferedPct = 0)
     {
         StreamStatsText.Text = statsText;
+        if (_isConnectingPhase && BufferingOverlay.Visibility == Visibility.Visible)
+        {
+            BufferingPctText.Text = $"{Math.Clamp((int)Math.Round(bufferedPct), 0, 99)}%";
+        }
     }
 
     public void PlayStream(
@@ -149,10 +190,10 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
             }
         }
 
-        TitleText.Text = $"{displayTitle}  —  {currentFile.Name}";
+        TitleText.Text = $"{displayTitle} — {currentFile.Name}";
         if (playlist.Count > 1 && _currentTrackPos >= 0)
         {
-            TrackBadgeText.Text = $"TRACK {_currentTrackPos + 1} / {playlist.Count}";
+            TrackBadgeText.Text = $"TRACK {_currentTrackPos + 1}/{playlist.Count}";
             TrackBadgeText.Visibility = Visibility.Visible;
             PrevTrackBtn.Visibility = Visibility.Visible;
             NextTrackBtn.Visibility = Visibility.Visible;
@@ -166,8 +207,8 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
             NextTrackBtn.Visibility = Visibility.Collapsed;
         }
 
-        _pendingSubUris = subtitleUris;
-        ShowStatus("Buffering stream…");
+        _isConnectingPhase = false;
+        ShowBuffering("Buffering stream…", 0);
 
         var uri = new Uri(mediaUri);
         _currentMedia = new Media(_libVlc, uri);
@@ -187,6 +228,9 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
     {
         _uiTimer.Stop();
         _hideHudTimer.Stop();
+        _osdTimer.Stop();
+        OsdToast.Visibility = Visibility.Collapsed;
+        _isConnectingPhase = false;
         try { _mediaPlayer?.Stop(); } catch { }
         try { _currentMedia?.Dispose(); } catch { }
         _currentMedia = null;
@@ -195,13 +239,14 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         DurationText.Text = "00:00";
         AudioTrackBox.ItemsSource = null;
         SubtitleBox.ItemsSource = null;
-        HideStatus();
+        HideBuffering();
     }
 
     private void OnMediaPlaying()
     {
         if (_mediaPlayer == null) return;
-        HideStatus();
+        _isConnectingPhase = false;
+        HideBuffering();
         PlayPauseBtn.Content = "Pause";
 
         _mediaPlayer.Mute = _desiredMute;
@@ -209,6 +254,7 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         ApplyBrightness();
         _mediaPlayer.SetRate(_desiredRate);
         RefreshTracks();
+        WakeHud();
     }
 
     private void OnMediaEnded()
@@ -231,7 +277,7 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
             var audioItems = audioDescs.Select(t => new TrackItem
             {
                 Id = t.Id,
-                Name = string.IsNullOrWhiteSpace(t.Name) ? $"Track {t.Id}" : t.Name
+                Name = string.IsNullOrWhiteSpace(t.Name) ? $"Audio {t.Id}" : t.Name
             }).ToList();
             AudioTrackBox.ItemsSource = audioItems;
             var curAudio = _mediaPlayer.AudioTrack;
@@ -241,7 +287,7 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
             var subItems = spuDescs.Select(s => new TrackItem
             {
                 Id = s.Id,
-                Name = string.IsNullOrWhiteSpace(s.Name) ? $"Subtitle {s.Id}" : s.Name
+                Name = string.IsNullOrWhiteSpace(s.Name) ? $"Sub {s.Id}" : s.Name
             }).ToList();
             SubtitleBox.ItemsSource = subItems;
             var curSpu = _mediaPlayer.Spu;
@@ -271,12 +317,35 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         }
         catch
         {
-            // Ignore when media surface not yet created
+            // Ignore before video output is created
         }
     }
 
     private void UiTimer_Tick(object? sender, EventArgs e)
     {
+        // Global Win32 cursor safety net: detects movement even across child HWND boundaries
+        try
+        {
+            if (GetCursorPos(out var screenPt))
+            {
+                if (_lastCursorPos.X != int.MinValue &&
+                    (Math.Abs(screenPt.X - _lastCursorPos.X) > 4 || Math.Abs(screenPt.Y - _lastCursorPos.Y) > 4))
+                {
+                    var localPt = PointFromScreen(new Point(screenPt.X, screenPt.Y));
+                    if (localPt.X >= 0 && localPt.Y >= 0 && localPt.X <= ActualWidth && localPt.Y <= ActualHeight)
+                    {
+                        if (TopHud.Visibility != Visibility.Visible || BottomHud.Visibility != Visibility.Visible)
+                            WakeHud();
+                    }
+                }
+                _lastCursorPos = screenPt;
+            }
+        }
+        catch
+        {
+            // Ignore when visual is not mounted
+        }
+
         if (_mediaPlayer == null || _isDraggingSeek) return;
         var len = _mediaPlayer.Length;
         var cur = _mediaPlayer.Time;
@@ -296,15 +365,24 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         return ts.TotalHours >= 1 ? ts.ToString(@"hh\:mm\:ss") : ts.ToString(@"mm\:ss");
     }
 
-    private void ShowStatus(string text)
+    private void ShowBuffering(string label, int percent)
     {
-        StatusBannerText.Text = text;
-        StatusBanner.Visibility = Visibility.Visible;
+        BufferingLabelText.Text = label;
+        BufferingPctText.Text = $"{Math.Clamp(percent, 0, 100)}%";
+        BufferingOverlay.Visibility = Visibility.Visible;
     }
 
-    private void HideStatus()
+    private void HideBuffering()
     {
-        StatusBanner.Visibility = Visibility.Collapsed;
+        BufferingOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void ShowOsd(string message)
+    {
+        OsdToastText.Text = message;
+        OsdToast.Visibility = Visibility.Visible;
+        _osdTimer.Stop();
+        _osdTimer.Start();
     }
 
     private void WakeHud()
@@ -335,17 +413,25 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
     {
         if (_mediaPlayer == null) return;
         if (_mediaPlayer.IsPlaying)
+        {
             _mediaPlayer.Pause();
+            ShowOsd("Paused");
+        }
         else
+        {
             _mediaPlayer.Play();
+            ShowOsd("Playing");
+        }
         WakeHud();
     }
 
     private void ToggleFullscreen()
     {
         _isFullscreen = !_isFullscreen;
-        FullscreenBtn.Content = _isFullscreen ? "Exit Full" : "Fullscreen";
+        TopFullscreenBtn.Content = _isFullscreen ? "Exit Fullscreen" : "Fullscreen";
+        BottomFullscreenBtn.Content = _isFullscreen ? "><" : "[ ]";
         FullscreenChanged?.Invoke(_isFullscreen);
+        ShowOsd(_isFullscreen ? "Fullscreen" : "Windowed");
         WakeHud();
     }
 
@@ -353,7 +439,8 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
     {
         if (!_isFullscreen) return;
         _isFullscreen = false;
-        FullscreenBtn.Content = "Fullscreen";
+        TopFullscreenBtn.Content = "Fullscreen";
+        BottomFullscreenBtn.Content = "[ ]";
         FullscreenChanged?.Invoke(false);
     }
 
@@ -364,7 +451,33 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         _mediaPlayer.Time = next;
         SeekSlider.Value = next;
         ElapsedText.Text = FormatTime(next);
+        var secs = deltaMs / 1000;
+        ShowOsd(secs >= 0 ? $"+{secs}s ({ElapsedText.Text})" : $"{secs}s ({ElapsedText.Text})");
         WakeHud();
+    }
+
+    private void AdjustBrightness(float delta)
+    {
+        _desiredBrightness = Math.Clamp(_desiredBrightness + delta, 0.50f, 1.80f);
+        ApplyBrightness();
+        ShowOsd($"Brightness: {Math.Round(_desiredBrightness * 100)}%");
+    }
+
+    private void AdjustRate(float delta)
+    {
+        if (_mediaPlayer == null) return;
+        _desiredRate = delta == 0 ? 1.0f : Math.Clamp(_desiredRate + delta, 0.5f, 2.0f);
+        _mediaPlayer.SetRate(_desiredRate);
+        ShowOsd($"Speed: {_desiredRate:0.00}x");
+    }
+
+    private void CycleComboBox(ComboBox box, string label)
+    {
+        if (box.Items.Count <= 1) return;
+        var nextIdx = (box.SelectedIndex + 1) % box.Items.Count;
+        box.SelectedIndex = nextIdx;
+        if (box.SelectedItem is TrackItem item)
+            ShowOsd($"{label}: {item.Name}");
     }
 
     private void BackButton_Click(object sender, RoutedEventArgs e)
@@ -383,7 +496,6 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
     private void PlayPauseBtn_Click(object sender, RoutedEventArgs e) => TogglePlayPause();
     private void SkipBackBtn_Click(object sender, RoutedEventArgs e) => SeekByMs(-10_000);
     private void SkipForward10Btn_Click(object sender, RoutedEventArgs e) => SeekByMs(10_000);
-    private void SkipForward30Btn_Click(object sender, RoutedEventArgs e) => SeekByMs(30_000);
 
     private void PrevTrackBtn_Click(object sender, RoutedEventArgs e)
     {
@@ -436,20 +548,7 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         _desiredMute = !_desiredMute;
         if (_mediaPlayer != null) _mediaPlayer.Mute = _desiredMute;
         MuteBtn.Content = _desiredMute ? "MUTED" : $"VOL {_desiredVolume}%";
-        WakeHud();
-    }
-
-    private void BrightnessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        _desiredBrightness = (float)e.NewValue;
-        if (BrightnessResetBtn != null)
-            BrightnessResetBtn.Content = $"BRI {_desiredBrightness:0.0}";
-        ApplyBrightness();
-    }
-
-    private void BrightnessResetBtn_Click(object sender, RoutedEventArgs e)
-    {
-        BrightnessSlider.Value = 1.0;
+        ShowOsd(_desiredMute ? "Muted" : $"Volume: {_desiredVolume}%");
         WakeHud();
     }
 
@@ -457,24 +556,19 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
     {
         if (_suppressTrackEvents || _mediaPlayer == null) return;
         if (AudioTrackBox.SelectedItem is TrackItem item)
+        {
             _mediaPlayer.SetAudioTrack(item.Id);
+            ShowOsd($"Audio: {item.Name}");
+        }
     }
 
     private void SubtitleBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressTrackEvents || _mediaPlayer == null) return;
         if (SubtitleBox.SelectedItem is TrackItem item)
-            _mediaPlayer.SetSpu(item.Id);
-    }
-
-    private void SpeedBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_mediaPlayer == null || SpeedBox.SelectedItem is not string label) return;
-        if (float.TryParse(label.Replace("x", ""), System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out var rate))
         {
-            _desiredRate = rate;
-            _mediaPlayer.SetRate(rate);
+            _mediaPlayer.SetSpu(item.Id);
+            ShowOsd($"Subtitle: {item.Name}");
         }
     }
 
@@ -490,46 +584,120 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
         {
             _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, new Uri(dlg.FileName).AbsoluteUri, true);
             Dispatcher.BeginInvoke(RefreshTracks, DispatcherPriority.Background);
+            ShowOsd($"Loaded: {System.IO.Path.GetFileName(dlg.FileName)}");
         }
     }
 
-    private void Root_KeyDown(object sender, KeyEventArgs e)
+    public void HandleHostKeyDown(KeyEventArgs e)
     {
-        if (AudioTrackBox.IsDropDownOpen || SubtitleBox.IsDropDownOpen || SpeedBox.IsDropDownOpen)
+        if (AudioTrackBox.IsDropDownOpen || SubtitleBox.IsDropDownOpen)
             return;
+
+        var shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+
         switch (e.Key)
         {
             case Key.Space:
                 TogglePlayPause();
                 e.Handled = true;
                 break;
+
             case Key.Left:
-                SeekByMs(-10_000);
+                SeekByMs(ctrl ? -60_000 : shift ? -3_000 : -10_000);
                 e.Handled = true;
                 break;
+
             case Key.Right:
-                SeekByMs(10_000);
+                SeekByMs(ctrl ? 60_000 : shift ? 3_000 : 10_000);
                 e.Handled = true;
                 break;
+
             case Key.Up:
-                VolumeSlider.Value = Math.Min(150, VolumeSlider.Value + 5);
+                if (shift)
+                {
+                    AdjustBrightness(0.10f);
+                }
+                else
+                {
+                    VolumeSlider.Value = Math.Min(150, VolumeSlider.Value + 5);
+                    ShowOsd($"Volume: {(int)VolumeSlider.Value}%");
+                }
                 e.Handled = true;
                 break;
+
             case Key.Down:
-                VolumeSlider.Value = Math.Max(0, VolumeSlider.Value - 5);
+                if (shift)
+                {
+                    AdjustBrightness(-0.10f);
+                }
+                else
+                {
+                    VolumeSlider.Value = Math.Max(0, VolumeSlider.Value - 5);
+                    ShowOsd($"Volume: {(int)VolumeSlider.Value}%");
+                }
                 e.Handled = true;
                 break;
+
+            case Key.R when shift:
+                _desiredBrightness = 1.0f;
+                ApplyBrightness();
+                ShowOsd("Brightness: 100%");
+                e.Handled = true;
+                break;
+
             case Key.M:
-                MuteBtn_Click(sender, e);
+                MuteBtn_Click(this, e);
                 e.Handled = true;
                 break;
+
             case Key.F:
             case Key.F11:
                 ToggleFullscreen();
                 e.Handled = true;
                 break;
+
             case Key.Escape:
+                if (_isFullscreen)
+                {
+                    ExitFullscreenIfNeeded();
+                    ShowOsd("Windowed");
+                }
+                else
+                {
+                    WakeHud();
+                }
+                e.Handled = true;
+                break;
+
+            case Key.B:
+                CycleComboBox(AudioTrackBox, "Audio");
+                e.Handled = true;
+                break;
+
+            case Key.V:
+                CycleComboBox(SubtitleBox, "Subtitle");
+                e.Handled = true;
+                break;
+
+            case Key.OemOpenBrackets:
+                AdjustRate(-0.25f);
+                e.Handled = true;
+                break;
+
+            case Key.OemCloseBrackets:
+                AdjustRate(0.25f);
+                e.Handled = true;
+                break;
+
+            case Key.OemPlus when !shift:
+                AdjustRate(0f);
+                e.Handled = true;
+                break;
+
+            case Key.S:
                 ExitFullscreenIfNeeded();
+                CloseRequested?.Invoke();
                 e.Handled = true;
                 break;
         }

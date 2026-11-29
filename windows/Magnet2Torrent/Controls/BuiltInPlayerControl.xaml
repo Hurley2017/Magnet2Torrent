@@ -3,13 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
              Background="#000000"
-             Focusable="True"
-             KeyDown="Root_KeyDown">
+             Focusable="True">
     <Grid>
         <vlc:VideoView x:Name="VlcVideoView" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#000000">
-            <!-- Overlay inside VideoView guarantees controls render above native HWND surface -->
+            <!-- #01000000 keeps transparent overlay solid to Win32 hit-testing so controls never vanish permanently -->
             <Grid x:Name="OverlayRoot"
-                  Background="Transparent"
+                  Background="#01000000"
                   MouseMove="OverlayRoot_MouseMove"
                   MouseLeftButtonDown="OverlayRoot_MouseLeftButtonDown">
                 <Grid.RowDefinitions>
@@ -18,12 +17,10 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Top HUD -->
+                <!-- Minimal Top Bar -->
                 <Border x:Name="TopHud"
                         Grid.Row="0"
-                        Background="#D9070709"
-                        BorderBrush="#27272A"
-                        BorderThickness="0,0,0,1"
+                        Background="#CC070709"
                         Padding="14,10">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -40,56 +37,111 @@
                         <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
                             <TextBlock x:Name="TitleText"
                                        Text="Magnet2Torrent Player"
-                                       FontSize="14" FontWeight="Bold" Foreground="#FFFFFF"
+                                       FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF"
                                        TextTrimming="CharacterEllipsis" />
                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                 <TextBlock x:Name="TrackBadgeText"
-                                           FontFamily="Consolas" FontSize="11" Foreground="#F87171"
-                                           Margin="0,0,12,0" Visibility="Collapsed" />
+                                           FontFamily="Consolas" FontSize="10" Foreground="#F87171"
+                                           Margin="0,0,10,0" Visibility="Collapsed" />
                                 <TextBlock x:Name="StreamStatsText"
                                            Text="Ready"
-                                           FontFamily="Consolas" FontSize="11" Foreground="#A1A1AA" />
+                                           FontFamily="Consolas" FontSize="10" Foreground="#A1A1AA" />
                             </StackPanel>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Button x:Name="FullscreenBtn"
-                                    Content="Fullscreen"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Click="FullscreenBtn_Click" />
-                        </StackPanel>
+                        <Button x:Name="TopFullscreenBtn"
+                                Grid.Column="2"
+                                Content="Fullscreen"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="FullscreenBtn_Click"
+                                ToolTip="Toggle Fullscreen (F / F11)" />
                     </Grid>
                 </Border>
 
-                <!-- Center Status / Buffering Card -->
-                <Border x:Name="StatusBanner"
-                        Grid.Row="1"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Background="#CC0C0C0F"
-                        BorderBrush="#DC2626"
-                        BorderThickness="1"
-                        CornerRadius="6"
-                        Padding="18,12"
-                        Visibility="Collapsed">
-                    <TextBlock x:Name="StatusBannerText"
-                               Text="Connecting to P2P swarm…"
-                               FontFamily="Consolas"
-                               FontSize="13"
-                               FontWeight="Bold"
-                               Foreground="#FFFFFF" />
-                </Border>
+                <!-- Center Viewport: OSD Toast + Buffering Spinner with % Inside -->
+                <Grid Grid.Row="1">
+                    <!-- Transient VLC-style OSD Feedback (Brightness, Volume, Seek, Track) -->
+                    <Border x:Name="OsdToast"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Margin="0,16,20,0"
+                            Background="#D909090B"
+                            BorderBrush="#DC2626"
+                            BorderThickness="1"
+                            CornerRadius="5"
+                            Padding="14,8"
+                            Visibility="Collapsed">
+                        <TextBlock x:Name="OsdToastText"
+                                   FontFamily="Consolas"
+                                   FontSize="13"
+                                   FontWeight="Bold"
+                                   Foreground="#FFFFFF" />
+                    </Border>
 
-                <!-- Bottom Control Dock -->
+                    <!-- Circular Buffering Spinner with Percentage Inside -->
+                    <Border x:Name="BufferingOverlay"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="#CC0A0A0E"
+                            BorderBrush="#27272A"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="22,18"
+                            Visibility="Collapsed">
+                        <StackPanel HorizontalAlignment="Center">
+                            <Grid Width="78" Height="78" HorizontalAlignment="Center">
+                                <Ellipse Stroke="#27272A" StrokeThickness="5" />
+                                <Path Stroke="#EF4444"
+                                      StrokeThickness="5"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Data="M 39,4 A 35,35 0 0 1 74,39"
+                                      RenderTransformOrigin="0.5,0.5">
+                                    <Path.RenderTransform>
+                                        <RotateTransform x:Name="SpinnerRotate" Angle="0" />
+                                    </Path.RenderTransform>
+                                    <Path.Triggers>
+                                        <EventTrigger RoutedEvent="Loaded">
+                                            <BeginStoryboard>
+                                                <Storyboard RepeatBehavior="Forever">
+                                                    <DoubleAnimation Storyboard.TargetName="SpinnerRotate"
+                                                                     Storyboard.TargetProperty="Angle"
+                                                                     From="0" To="360" Duration="0:0:0.95" />
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </EventTrigger>
+                                    </Path.Triggers>
+                                </Path>
+                                <TextBlock x:Name="BufferingPctText"
+                                           Text="0%"
+                                           FontFamily="Consolas"
+                                           FontSize="14"
+                                           FontWeight="Bold"
+                                           Foreground="#FFFFFF"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock x:Name="BufferingLabelText"
+                                       Text="Connecting…"
+                                       FontFamily="Consolas"
+                                       FontSize="11"
+                                       Foreground="#D4D4D8"
+                                       Margin="0,10,0,0"
+                                       HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Minimal Bottom Control Dock -->
                 <Border x:Name="BottomHud"
                         Grid.Row="2"
-                        Background="#E809090B"
-                        BorderBrush="#DC2626"
-                        BorderThickness="0,2,0,0"
-                        Padding="14,10">
+                        Background="#E009090B"
+                        BorderBrush="#27272A"
+                        BorderThickness="0,1,0,0"
+                        Padding="14,8,14,10">
                     <StackPanel>
                         <!-- Timeline Scrubber -->
-                        <Grid Margin="0,0,0,8">
+                        <Grid Margin="0,0,0,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -115,7 +167,7 @@
                                        VerticalAlignment="Center" Margin="10,0,0,0" />
                         </Grid>
 
-                        <!-- Playback, Skip, Sound, Brightness, Tracks & Subtitles -->
+                        <!-- Single Minimal Row: Playback + Sound + Audio/Sub Tracks + Fullscreen -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -123,67 +175,41 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <!-- Left Controls -->
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="PrevTrackBtn" Content="Prev" Style="{StaticResource SecondaryButtonStyle}"
-                                        Click="PrevTrackBtn_Click" Margin="0,0,5,0" Visibility="Collapsed" ToolTip="Previous file in torrent" />
-                                <Button Content="-10s" Style="{StaticResource SecondaryButtonStyle}"
-                                        Click="SkipBackBtn_Click" Margin="0,0,5,0" ToolTip="Skip back 10 seconds (Left arrow)" />
+                                <Button x:Name="PrevTrackBtn" Content="Prev" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
+                                        Click="PrevTrackBtn_Click" Margin="0,0,5,0" Visibility="Collapsed" ToolTip="Previous track" />
+                                <Button Content="-10s" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
+                                        Click="SkipBackBtn_Click" Margin="0,0,5,0" ToolTip="Skip back 10s (Left Arrow)" />
                                 <Button x:Name="PlayPauseBtn" Content="Pause" Style="{StaticResource PrimaryRedButtonStyle}"
-                                        MinWidth="84" Click="PlayPauseBtn_Click" Margin="0,0,5,0" ToolTip="Play / Pause (Space)" />
-                                <Button Content="+10s" Style="{StaticResource SecondaryButtonStyle}"
-                                        Click="SkipForward10Btn_Click" Margin="0,0,5,0" ToolTip="Skip forward 10 seconds (Right arrow)" />
-                                <Button Content="+30s" Style="{StaticResource SecondaryButtonStyle}"
-                                        Click="SkipForward30Btn_Click" Margin="0,0,5,0" ToolTip="Skip forward 30 seconds" />
-                                <Button x:Name="NextTrackBtn" Content="Next" Style="{StaticResource SecondaryButtonStyle}"
-                                        Click="NextTrackBtn_Click" Margin="0,0,5,0" Visibility="Collapsed" ToolTip="Next file in torrent" />
-                                <Button Content="Stop" Style="{StaticResource SecondaryButtonStyle}"
-                                        Click="StopBtn_Click" ToolTip="Stop stream and return" />
+                                        MinWidth="76" Padding="12,6" Click="PlayPauseBtn_Click" Margin="0,0,5,0" ToolTip="Play / Pause (Space)" />
+                                <Button Content="+10s" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
+                                        Click="SkipForward10Btn_Click" Margin="0,0,5,0" ToolTip="Skip forward 10s (Right Arrow)" />
+                                <Button x:Name="NextTrackBtn" Content="Next" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
+                                        Click="NextTrackBtn_Click" Margin="0,0,5,0" Visibility="Collapsed" ToolTip="Next track" />
+                                <Button Content="Stop" Style="{StaticResource SecondaryButtonStyle}" Padding="9,6"
+                                        Click="StopBtn_Click" ToolTip="Stop playback (S)" />
                             </StackPanel>
 
-                            <!-- Right Controls -->
-                            <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                <!-- Audio Track -->
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                                    <TextBlock Text="AUDIO" FontFamily="Consolas" FontSize="10" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="0,0,5,0" />
-                                    <ComboBox x:Name="AudioTrackBox" Width="130" Style="{StaticResource DarkComboBoxStyle}"
-                                              SelectionChanged="AudioTrackBox_SelectionChanged" DisplayMemberPath="Name" />
-                                </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="MuteBtn" Content="VOL 100%" Style="{StaticResource SecondaryButtonStyle}" Padding="8,5"
+                                        Click="MuteBtn_Click" ToolTip="Mute (M) · Volume (Up/Down) · Brightness (Shift+Up/Down)" Margin="0,0,5,0" />
+                                <Slider x:Name="VolumeSlider" Width="80" Minimum="0" Maximum="150" Value="100"
+                                        SmallChange="5" LargeChange="15"
+                                        ValueChanged="VolumeSlider_ValueChanged" VerticalAlignment="Center" Margin="0,0,10,0" />
 
-                                <!-- Subtitle Track + External Loader -->
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                                    <TextBlock Text="SUB" FontFamily="Consolas" FontSize="10" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="0,0,5,0" />
-                                    <ComboBox x:Name="SubtitleBox" Width="130" Style="{StaticResource DarkComboBoxStyle}"
-                                              SelectionChanged="SubtitleBox_SelectionChanged" DisplayMemberPath="Name" Margin="0,0,4,0" />
-                                    <Button Content="+Sub" Style="{StaticResource SecondaryButtonStyle}" Padding="8,5"
-                                            Click="LoadSubBtn_Click" ToolTip="Load external subtitle file (.srt, .ass, .vtt)" />
-                                </StackPanel>
+                                <ComboBox x:Name="AudioTrackBox" Width="118" Style="{StaticResource DarkComboBoxStyle}"
+                                          SelectionChanged="AudioTrackBox_SelectionChanged" DisplayMemberPath="Name"
+                                          ToolTip="Audio Track (B)" Margin="0,0,8,0" />
 
-                                <!-- Playback Speed -->
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                                    <TextBlock Text="SPD" FontFamily="Consolas" FontSize="10" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="0,0,5,0" />
-                                    <ComboBox x:Name="SpeedBox" Width="68" Style="{StaticResource DarkComboBoxStyle}"
-                                              SelectionChanged="SpeedBox_SelectionChanged" />
-                                </StackPanel>
+                                <ComboBox x:Name="SubtitleBox" Width="118" Style="{StaticResource DarkComboBoxStyle}"
+                                          SelectionChanged="SubtitleBox_SelectionChanged" DisplayMemberPath="Name"
+                                          ToolTip="Subtitle Track (V)" Margin="0,0,4,0" />
+                                <Button Content="+" Style="{StaticResource SecondaryButtonStyle}" Padding="8,5"
+                                        Click="LoadSubBtn_Click" ToolTip="Load external subtitle file (.srt, .ass, .vtt)" Margin="0,0,8,0" />
 
-                                <!-- Brightness -->
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                                    <Button x:Name="BrightnessResetBtn" Content="BRI 1.0" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4"
-                                            Click="BrightnessResetBtn_Click" ToolTip="Click to reset brightness to 1.0x" Margin="0,0,5,0" />
-                                    <Slider x:Name="BrightnessSlider" Width="78" Minimum="0.5" Maximum="1.8" Value="1.0"
-                                            SmallChange="0.05" LargeChange="0.15"
-                                            ValueChanged="BrightnessSlider_ValueChanged" VerticalAlignment="Center" />
-                                </StackPanel>
-
-                                <!-- Sound / Volume -->
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="MuteBtn" Content="VOL 100%" Style="{StaticResource SecondaryButtonStyle}" Padding="8,4"
-                                            Click="MuteBtn_Click" ToolTip="Toggle Mute (M)" Margin="0,0,5,0" />
-                                    <Slider x:Name="VolumeSlider" Width="88" Minimum="0" Maximum="150" Value="100"
-                                            SmallChange="5" LargeChange="15"
-                                            ValueChanged="VolumeSlider_ValueChanged" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </WrapPanel>
+                                <Button x:Name="BottomFullscreenBtn" Content="[ ]" Style="{StaticResource SecondaryButtonStyle}" Padding="9,5"
+                                        Click="FullscreenBtn_Click" ToolTip="Fullscreen (F / F11)" />
+                            </StackPanel>
                         </Grid>
                     </StackPanel>
                 </Border>

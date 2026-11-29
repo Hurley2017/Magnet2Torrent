@@ -70,8 +70,14 @@
 
             <!-- Masthead Navigation -->
             <Border Grid.Row="1" BorderBrush="#27272A" BorderThickness="0,0,0,1" Background="#070709" Padding="24,16">
-                <DockPanel MaxWidth="1220">
-                    <StackPanel DockPanel.Dock="Left">
+                <Grid MaxWidth="1220" HorizontalAlignment="Stretch">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
                         <TextBlock Text="NATIVE WINDOWS TORRENT SEARCH, PLAYER &amp; CLIENT"
                                    FontFamily="Consolas" FontSize="10" FontWeight="Bold" Foreground="#F87171" />
                         <Button x:Name="HomeBrandBtn" Click="HomeBrandBtn_Click" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,2,0,0" Cursor="Hand" HorizontalAlignment="Left">
@@ -87,7 +93,7 @@
                         </Button>
                     </StackPanel>
 
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
                         <Button x:Name="BackNavBtn" Content="Back" Style="{StaticResource SecondaryButtonStyle}"
                                 Click="BackNavBtn_Click" Margin="0,0,8,0" Visibility="Collapsed" />
                         <Button x:Name="SearchTabBtn" Content="Search" Style="{StaticResource PrimaryRedButtonStyle}"
@@ -96,7 +102,7 @@
                                 Click="DownloadsTabBtn_Click" Margin="0,0,8,0" />
                         <Button Content="GitHub" Style="{StaticResource SecondaryButtonStyle}" Click="GitHubBtn_Click" />
                     </StackPanel>
-                </DockPanel>
+                </Grid>
             </Border>
 
             <!-- Content Body -->
