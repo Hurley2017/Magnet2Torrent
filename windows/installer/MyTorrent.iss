@@ -16,6 +16,8 @@ AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
 DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
+UsePreviousAppDir=no
+UsePreviousGroup=no
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
 LicenseFile=..\..\LICENSE
@@ -40,6 +42,7 @@ Name: "magnetassoc"; Description: "Register magnet: links with MyTorrent"; Group
 [InstallDelete]
 Type: files; Name: "{userdesktop}\Magnet2Torrent.lnk"
 Type: files; Name: "{userdesktop}\Magnet2Torrent CLI.lnk"
+Type: files; Name: "{userprograms}\Magnet2Torrent.lnk"
 Type: files; Name: "{userprograms}\Magnet2Torrent\Magnet2Torrent.lnk"
 Type: files; Name: "{userprograms}\Magnet2Torrent\Uninstall Magnet2Torrent.lnk"
 Type: filesandordirs; Name: "{userprograms}\Magnet2Torrent"
