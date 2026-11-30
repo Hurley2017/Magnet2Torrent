@@ -21,11 +21,42 @@ public sealed class TorrentMediaHttpServer : IAsyncDisposable
 {
     private sealed class RegisteredMedia
     {
-        public required TorrentManager Manager { get; init; }
-        public required ITorrentManagerFile File { get; init; }
-        public FastStreamingPieceRequester? Requester { get; init; }
-        public CancellationToken SessionToken { get; init; }
+        private readonly object _sync = new();
+        private TorrentManager _manager;
+        private ITorrentManagerFile _file;
+        private FastStreamingPieceRequester? _requester;
+        private volatile bool _migrating;
+
+        public RegisteredMedia(TorrentManager manager, ITorrentManagerFile file, FastStreamingPieceRequester? requester, CancellationToken sessionToken)
+        {
+            _manager = manager;
+            _file = file;
+            _requester = requester;
+            SessionToken = sessionToken;
+        }
+
+        public CancellationToken SessionToken { get; }
         public long LastPlaybackEndOffset = -1;
+        public bool IsMigrating => _migrating;
+
+        public void SetMigrating(bool migrating) => _migrating = migrating;
+
+        public (TorrentManager Manager, ITorrentManagerFile File, FastStreamingPieceRequester? Requester) Snapshot()
+        {
+            lock (_sync)
+                return (_manager, _file, _requester);
+        }
+
+        public void UpdateTarget(TorrentManager manager, ITorrentManagerFile file, FastStreamingPieceRequester? requester)
+        {
+            lock (_sync)
+            {
+                _manager = manager;
+                _file = file;
+                _requester = requester;
+                _migrating = false;
+            }
+        }
     }
 
     private readonly HttpListener _listener = new();
@@ -58,15 +89,52 @@ public sealed class TorrentMediaHttpServer : IAsyncDisposable
         CancellationToken sessionToken)
     {
         var id = Guid.NewGuid().ToString("N");
-        _routes[id] = new RegisteredMedia
-        {
-            Manager = manager,
-            File = file,
-            Requester = requester,
-            SessionToken = sessionToken
-        };
+        _routes[id] = new RegisteredMedia(manager, file, requester, sessionToken);
         var safeFileName = Uri.EscapeDataString(Path.GetFileName(file.Path) is { Length: > 0 } fn ? fn : "stream.bin");
         return $"{BasePrefix}stream/{id}/{safeFileName}";
+    }
+
+    public void BeginMigration(TorrentManager oldManager)
+    {
+        foreach (var media in _routes.Values)
+        {
+            if (ReferenceEquals(media.Snapshot().Manager, oldManager))
+                media.SetMigrating(true);
+        }
+    }
+
+    public void CancelMigration(TorrentManager oldManager)
+    {
+        foreach (var media in _routes.Values)
+        {
+            if (ReferenceEquals(media.Snapshot().Manager, oldManager))
+                media.SetMigrating(false);
+        }
+    }
+
+    public int CompleteMigration(
+        TorrentManager oldManager,
+        TorrentManager newManager,
+        Func<ITorrentManagerFile, ITorrentManagerFile?> resolveFile,
+        Func<ITorrentManagerFile, FastStreamingPieceRequester?>? resolveRequester = null)
+    {
+        var updated = 0;
+        foreach (var media in _routes.Values)
+        {
+            var snap = media.Snapshot();
+            if (!ReferenceEquals(snap.Manager, oldManager)) continue;
+
+            var nextFile = resolveFile(snap.File);
+            if (nextFile == null)
+            {
+                media.SetMigrating(false);
+                continue;
+            }
+
+            media.UpdateTarget(newManager, nextFile, resolveRequester?.Invoke(nextFile));
+            updated++;
+        }
+        return updated;
     }
 
     public void ClearRoutes()
@@ -107,10 +175,11 @@ public sealed class TorrentMediaHttpServer : IAsyncDisposable
                 return;
             }
 
-            var fileLength = media.File.Length;
+            var (_, initialFile, _) = media.Snapshot();
+            var fileLength = initialFile.Length;
             ctx.Response.AddHeader("Accept-Ranges", "bytes");
             ctx.Response.AddHeader("Access-Control-Allow-Origin", "*");
-            ctx.Response.ContentType = GetMimeType(media.File.Path);
+            ctx.Response.ContentType = GetMimeType(initialFile.Path);
             ctx.Response.SendChunked = false;
 
             if (string.Equals(ctx.Request.HttpMethod, "HEAD", StringComparison.OrdinalIgnoreCase))
@@ -178,9 +247,7 @@ public sealed class TorrentMediaHttpServer : IAsyncDisposable
         long totalLength,
         CancellationToken ct)
     {
-        var manager = media.Manager;
-        var file = media.File;
-        var requester = media.Requester;
+        var (manager, file, requester) = media.Snapshot();
         var pieceLength = Math.Max(1, manager.Torrent?.PieceLength ?? 262_144);
         var requestLen = end - start + 1;
 
@@ -216,13 +283,64 @@ public sealed class TorrentMediaHttpServer : IAsyncDisposable
             var pos = start;
             while (pos <= end && !ct.IsCancellationRequested)
             {
+                if (media.IsMigrating)
+                {
+                    if (fs != null)
+                    {
+                        await fs.DisposeAsync().ConfigureAwait(false);
+                        fs = null;
+                        openedPath = null;
+                    }
+                    await Task.Delay(30, ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                var latest = media.Snapshot();
+                if (!ReferenceEquals(latest.Manager, manager))
+                {
+                    manager = latest.Manager;
+                    file = latest.File;
+                    requester = latest.Requester;
+                    pieceLength = Math.Max(1, manager.Torrent?.PieceLength ?? 262_144);
+                    flushedPieces.Clear();
+                    if (fs != null)
+                    {
+                        await fs.DisposeAsync().ConfigureAwait(false);
+                        fs = null;
+                        openedPath = null;
+                    }
+                }
+
                 var absoluteOffset = file.OffsetInTorrent + pos;
                 var pieceIndex = (int)(absoluteOffset / pieceLength);
 
                 // Wait only for the exact piece required by this byte offset
-                while (!manager.Bitfield[pieceIndex])
+                while (media.IsMigrating || !manager.Bitfield[pieceIndex])
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (media.IsMigrating)
+                    {
+                        await Task.Delay(30, ct).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    var cur = media.Snapshot();
+                    if (!ReferenceEquals(cur.Manager, manager))
+                    {
+                        manager = cur.Manager;
+                        file = cur.File;
+                        requester = cur.Requester;
+                        pieceLength = Math.Max(1, manager.Torrent?.PieceLength ?? 262_144);
+                        flushedPieces.Clear();
+                        if (fs != null)
+                        {
+                            await fs.DisposeAsync().ConfigureAwait(false);
+                            fs = null;
+                            openedPath = null;
+                        }
+                        continue;
+                    }
+
                     if (manager.State is TorrentState.Stopped or TorrentState.Error)
                         return;
 

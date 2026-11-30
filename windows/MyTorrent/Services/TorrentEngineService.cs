@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using MyTorrent.Models;
 using MonoTorrent;
 using MonoTorrent.Client;
+using MonoTorrent.Connections;
 using MonoTorrent.PiecePicking;
 using MonoTorrent.PieceWriter;
 
@@ -21,7 +22,8 @@ public sealed record ActiveStreamHandle(
     IReadOnlyList<MediaFileOption> Playlist,
     IReadOnlyList<string> SubtitleUris,
     TorrentManager Manager,
-    bool IsTemporaryStream);
+    bool IsTemporaryStream,
+    string MagnetUri = "");
 
 public sealed record StreamStatsSnapshot(
     string StateLabel,
@@ -58,10 +60,11 @@ public sealed class TorrentEngineService : IAsyncDisposable
     private readonly string _streamTempRoot;
     private readonly ClientEngine _engine;
     private readonly TorrentMediaHttpServer _mediaHttpServer = new();
-    private readonly Dictionary<string, TorrentManager> _downloadManagers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TorrentManager> _downloadManagers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, FastStreamingPieceRequester> _streamRequesters = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _pausedDownloadIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _streamLock = new(1, 1);
+    private long _streamGeneration;
 
     private TorrentManager? _tempStreamManager;
     private TorrentManager? _activeStreamManager;
@@ -70,10 +73,13 @@ public sealed class TorrentEngineService : IAsyncDisposable
     private string? _tempStreamDir;
     private Timer? _pollTimer;
     private int _pollTickCount;
+    private volatile bool _isDisposing;
 
     public ObservableCollection<DownloadItemViewModel> Downloads { get; } = new();
     public string ActiveStreamTitle { get; private set; } = string.Empty;
     public EngineSettings EngineSettings => _engine.Settings;
+    public TimeSpan StreamMetadataTimeout { get; set; } = TimeSpan.FromSeconds(45);
+    public TimeSpan StreamInitialPieceTimeout { get; set; } = TimeSpan.FromSeconds(35);
 
     public int ActiveDownloadCount => _downloadManagers.Count(kvp =>
         !_pausedDownloadIds.Contains(kvp.Key) &&
@@ -98,19 +104,20 @@ public sealed class TorrentEngineService : IAsyncDisposable
         var settings = new EngineSettingsBuilder
         {
             CacheDirectory = cacheDir,
+            AllowedEncryption = [EncryptionType.PlainText, EncryptionType.RC4Header, EncryptionType.RC4Full],
             AllowHaveSuppression = false,
             AllowLocalPeerDiscovery = true,
             AllowPortForwarding = true,
             AutoSaveLoadDhtCache = true,
             AutoSaveLoadFastResume = true,
             AutoSaveLoadMagnetLinkMetadata = true,
-            ConnectionTimeout = TimeSpan.FromSeconds(4),
-            StaleRequestTimeout = TimeSpan.FromSeconds(12),
+            ConnectionTimeout = TimeSpan.FromSeconds(7),
+            StaleRequestTimeout = TimeSpan.FromSeconds(15),
             DiskCacheBytes = 256 * 1024 * 1024,
             DiskCachePolicy = CachePolicy.ReadsAndWrites,
             MaximumOpenFiles = 512,
             MaximumConnections = 800,
-            MaximumHalfOpenConnections = 80,
+            MaximumHalfOpenConnections = 56,
             MaximumDownloadRate = 0,
             MaximumUploadRate = 0,
             MaximumDiskReadRate = 0,
@@ -119,13 +126,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
             WebSeedDelay = TimeSpan.FromSeconds(3)
         }.ToSettings();
 
-        var requesterSettings = new PieceRequesterSettings(
-            allowPrioritisation: true,
-            allowRandomised: true,
-            allowRarestFirst: true,
-            maximumDuplicateRequests: 4);
         var factories = Factories.Default
-            .WithPieceRequesterCreator(_ => Factories.Default.CreatePieceRequester(requesterSettings))
             .WithStreamingPieceRequesterCreator(() => new FastStreamingPieceRequester());
 
         _engine = new ClientEngine(settings, factories);
@@ -168,6 +169,38 @@ public sealed class TorrentEngineService : IAsyncDisposable
         return new MagnetLink(magnet.InfoHashes, magnet.Name, initialTier, magnet.Webseeds, magnet.Size);
     }
 
+    public static string BuildEnrichedMagnetUri(TorrentManager manager)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var trackers = new List<string>();
+
+        void AddTracker(string? url)
+        {
+            if (!string.IsNullOrWhiteSpace(url) && seen.Add(url.Trim()))
+                trackers.Add(url.Trim());
+        }
+
+        if (manager.MagnetLink.AnnounceUrls != null)
+        {
+            foreach (var tr in manager.MagnetLink.AnnounceUrls)
+                AddTracker(tr);
+        }
+
+        foreach (var tier in manager.TrackerManager.Tiers)
+        {
+            foreach (var tr in tier.Trackers)
+                AddTracker(tr.Uri.AbsoluteUri);
+        }
+
+        foreach (var tr in SearchService.AllPublicTrackers)
+            AddTracker(tr);
+
+        var name = manager.Torrent?.Name ?? manager.Name ?? manager.MagnetLink.Name;
+        var size = manager.Torrent?.Size ?? manager.MagnetLink.Size;
+        var full = new MagnetLink(manager.InfoHashes, name, trackers, manager.MagnetLink.Webseeds, size);
+        return full.ToV1String();
+    }
+
     private static async Task AttachAllTrackerTiersAsync(TorrentManager manager, List<string> trackers)
     {
         var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -194,6 +227,70 @@ public sealed class TorrentEngineService : IAsyncDisposable
 
     public int GetTrackerTierCount(string id) =>
         _downloadManagers.TryGetValue(id, out var mgr) ? mgr.TrackerManager.Tiers.Count : 0;
+
+    private static async Task StartAndAnnounceAsync(TorrentManager manager)
+    {
+        await manager.StartAsync();
+        TriggerPeerDiscovery(manager);
+    }
+
+    private static void TriggerPeerDiscovery(TorrentManager manager)
+    {
+        _ = manager.TrackerManager.AnnounceAsync(CancellationToken.None);
+        _ = manager.DhtAnnounceAsync();
+        _ = manager.LocalPeerAnnounceAsync();
+    }
+
+    private async Task<FastStreamingPieceRequester> EnsureStreamingPickerAsync(
+        TorrentManager manager,
+        string infoHex,
+        CancellationToken ct)
+    {
+        if (_streamRequesters.TryGetValue(infoHex, out var existingRequester))
+            return existingRequester;
+
+        // MonoTorrent requires TorrentManager to be Stopped before swapping its piece requester
+        if (manager.State != TorrentState.Stopped)
+            await manager.StopAsync(TimeSpan.FromSeconds(2));
+
+        ct.ThrowIfCancellationRequested();
+        var requester = new FastStreamingPieceRequester();
+        await manager.ChangePickerAsync(requester);
+        _streamRequesters[infoHex] = requester;
+        return requester;
+    }
+
+    private static async Task ApplyStreamPrioritiesAsync(
+        TorrentManager manager,
+        IReadOnlyList<(ITorrentManagerFile File, int Index)> indexedFiles,
+        int targetIndex,
+        ITorrentManagerFile targetFile,
+        bool isTemp)
+    {
+        if (isTemp)
+        {
+            foreach (var entry in indexedFiles)
+            {
+                if (entry.Index == targetIndex)
+                    await manager.SetFilePriorityAsync(entry.File, Priority.Highest);
+                else if (IsSubtitleFile(entry.File.Path) && entry.File.Length <= 2_000_000)
+                    await manager.SetFilePriorityAsync(entry.File, Priority.High);
+                else
+                    await manager.SetFilePriorityAsync(entry.File, Priority.DoNotDownload);
+            }
+        }
+        else
+        {
+            await manager.SetFilePriorityAsync(targetFile, Priority.Highest);
+        }
+    }
+
+    public static long ComputeDownloadedBytes(long totalBytes, double progressPct, bool complete)
+    {
+        if (totalBytes <= 0) return 0;
+        if (complete || progressPct >= 100.0) return totalBytes;
+        return Math.Clamp((long)Math.Round(totalBytes * (Math.Clamp(progressPct, 0.0, 100.0) / 100.0)), 0, totalBytes);
+    }
 
     public static bool IsStreamableMediaFile(string fileName)
         => MediaExtensions.Contains(Path.GetExtension(fileName ?? string.Empty));
@@ -314,21 +411,161 @@ public sealed class TorrentEngineService : IAsyncDisposable
             return existingVm;
         }
 
-        // If the same torrent is currently open as a temporary stream, close temp stream cleanly first
-        if (_tempStreamManager != null &&
-            string.Equals(_tempStreamManager.InfoHashes.V1OrV2.ToHex(), infoHex, StringComparison.OrdinalIgnoreCase))
-        {
-            await StopActiveStreamAsync();
-        }
-
         Directory.CreateDirectory(saveDirectory);
         var displayName = !string.IsNullOrWhiteSpace(title)
             ? title!
             : (!string.IsNullOrWhiteSpace(magnet.Name) ? magnet.Name : infoHex);
 
+        // If the same torrent is currently open as a temporary stream, promote it into the download folder
+        // without tearing down active HTTP playback routes in the open PlayerWindow.
+        if (_tempStreamManager != null &&
+            string.Equals(_tempStreamManager.InfoHashes.V1OrV2.ToHex(), infoHex, StringComparison.OrdinalIgnoreCase))
+        {
+            return await PromoteTempStreamToDownloadAsync(magnet, infoHex, displayName, saveDirectory);
+        }
+
         await AddDownloadInternalAsync(magnet, infoHex, displayName, saveDirectory, startImmediately: true);
         SaveDownloadsManifest();
         return Downloads.First(d => d.Id == infoHex);
+    }
+
+    private async Task<DownloadItemViewModel> PromoteTempStreamToDownloadAsync(
+        MagnetLink magnet,
+        string infoHex,
+        string displayName,
+        string saveDirectory)
+    {
+        if (!await _streamLock.WaitAsync(TimeSpan.FromSeconds(2)))
+            throw new InvalidOperationException("Stream is still initializing — try clicking Download again in a moment.");
+
+        TorrentManager? oldTempMgr = null;
+        try
+        {
+            if (_tempStreamManager == null ||
+                !string.Equals(_tempStreamManager.InfoHashes.V1OrV2.ToHex(), infoHex, StringComparison.OrdinalIgnoreCase))
+            {
+                await AddDownloadInternalAsync(magnet, infoHex, displayName, saveDirectory, startImmediately: true);
+                SaveDownloadsManifest();
+                return Downloads.First(d => d.Id == infoHex);
+            }
+
+            oldTempMgr = _tempStreamManager;
+            var oldTempDir = _tempStreamDir;
+            var wasActiveStream = ReferenceEquals(_activeStreamManager, oldTempMgr);
+            var activeFilePath = _activeStreamFile?.Path;
+            var oldCursor = _streamRequesters.TryGetValue(infoHex, out var prevReq) ? prevReq.CursorPiece : -1;
+
+            _mediaHttpServer.BeginMigration(oldTempMgr);
+            await StopManagerBoundedAsync(oldTempMgr);
+            await Task.Delay(50);
+
+            _tempStreamManager = null;
+            _tempStreamDir = null;
+            _streamRequesters.Remove(infoHex);
+
+            var removeTask = _engine.RemoveAsync(oldTempMgr, RemoveMode.KeepAllData);
+            await Task.WhenAny(removeTask, Task.Delay(TimeSpan.FromSeconds(2)));
+
+            try
+            {
+                var fastResumePath = _engine.Settings.GetFastResumePath(oldTempMgr.InfoHashes);
+                if (File.Exists(fastResumePath)) File.Delete(fastResumePath);
+            }
+            catch
+            {
+                // Ignore best-effort fastresume cleanup before migrated hash check
+            }
+
+            TryMoveDirectoryContents(oldTempDir, saveDirectory);
+
+            var newManager = await AddDownloadInternalAsync(magnet, infoHex, displayName, saveDirectory, startImmediately: false);
+
+            if (wasActiveStream && _activeMediaSessionCts != null && !string.IsNullOrWhiteSpace(activeFilePath) && newManager.HasMetadata)
+            {
+                var matchingFile = newManager.Files.FirstOrDefault(
+                    f => string.Equals(f.Path, activeFilePath, StringComparison.OrdinalIgnoreCase));
+                if (matchingFile != null)
+                {
+                    var req = await EnsureStreamingPickerAsync(newManager, infoHex, CancellationToken.None);
+                    foreach (var f in newManager.Files)
+                    {
+                        await newManager.SetFilePriorityAsync(
+                            f,
+                            ReferenceEquals(f, matchingFile) ? Priority.Highest : Priority.Normal);
+                    }
+                    req.ConfigureTarget(matchingFile, IsContainerWithTailIndex(matchingFile.Path));
+                    if (oldCursor > matchingFile.StartPieceIndex && newManager.Torrent != null && matchingFile.Length > 0)
+                    {
+                        var byteOffset = Math.Max(0, (long)oldCursor * newManager.Torrent.PieceLength - matchingFile.OffsetInTorrent);
+                        req.SeekToPosition(matchingFile, byteOffset);
+                    }
+
+                    _activeStreamManager = newManager;
+                    _activeStreamFile = matchingFile;
+                    _mediaHttpServer.CompleteMigration(
+                        oldTempMgr,
+                        newManager,
+                        oldFile => newManager.Files.FirstOrDefault(f => string.Equals(f.Path, oldFile.Path, StringComparison.OrdinalIgnoreCase)),
+                        f => ReferenceEquals(f, matchingFile) ? req : null);
+                }
+                else
+                {
+                    _mediaHttpServer.CancelMigration(oldTempMgr);
+                }
+            }
+            else
+            {
+                _mediaHttpServer.CancelMigration(oldTempMgr);
+            }
+
+            if (newManager.State is TorrentState.Stopped or TorrentState.Paused)
+                await StartAndAnnounceAsync(newManager);
+
+            ClearPausedDownloadState(infoHex, "Starting", forceSave: true);
+            return FindDownloadViewModel(infoHex)!;
+        }
+        catch
+        {
+            if (oldTempMgr != null)
+                _mediaHttpServer.CancelMigration(oldTempMgr);
+            throw;
+        }
+        finally
+        {
+            _streamLock.Release();
+        }
+    }
+
+    private static void TryMoveDirectoryContents(string? sourceDir, string targetDir)
+    {
+        if (string.IsNullOrWhiteSpace(sourceDir) || !Directory.Exists(sourceDir))
+            return;
+
+        try
+        {
+            foreach (var srcFile in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    var rel = Path.GetRelativePath(sourceDir, srcFile);
+                    var dstFile = Path.Combine(targetDir, rel);
+                    var dstParent = Path.GetDirectoryName(dstFile);
+                    if (!string.IsNullOrWhiteSpace(dstParent))
+                        Directory.CreateDirectory(dstParent);
+                    if (!File.Exists(dstFile))
+                        File.Move(srcFile, dstFile);
+                }
+                catch
+                {
+                    // Skip transient file lock best effort
+                }
+            }
+            Directory.Delete(sourceDir, recursive: true);
+        }
+        catch
+        {
+            // Non-fatal temp folder cleanup
+        }
     }
 
     private async Task<TorrentManager> AddDownloadInternalAsync(
@@ -367,23 +604,43 @@ public sealed class TorrentEngineService : IAsyncDisposable
 
         if (startImmediately && manager.State is TorrentState.Stopped or TorrentState.Paused)
         {
-            await manager.StartAsync();
-            _ = manager.TrackerManager.AnnounceAsync(CancellationToken.None);
-            _ = manager.DhtAnnounceAsync();
-            _ = manager.LocalPeerAnnounceAsync();
+            await StartAndAnnounceAsync(manager);
         }
 
         return manager;
     }
 
+    private DownloadItemViewModel? FindDownloadViewModel(string id) =>
+        Downloads.FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    private void ClearPausedDownloadState(string id, string stateText, bool forceSave = false)
+    {
+        var changed = _pausedDownloadIds.Remove(id);
+        var vm = FindDownloadViewModel(id);
+        if (vm != null && (changed || vm.IsPaused))
+        {
+            RunOnUiThread(() =>
+            {
+                vm.IsPaused = false;
+                vm.StateText = stateText;
+            });
+            changed = true;
+        }
+        if (changed || forceSave)
+            SaveDownloadsManifest();
+    }
+
     public async Task PauseDownloadAsync(string id)
     {
         _pausedDownloadIds.Add(id);
-        var vm = Downloads.FirstOrDefault(d => d.Id == id);
+        var vm = FindDownloadViewModel(id);
         if (vm != null)
         {
-            vm.IsPaused = true;
-            vm.StateText = "Paused";
+            RunOnUiThread(() =>
+            {
+                vm.IsPaused = true;
+                vm.StateText = "Paused";
+            });
         }
         if (!_downloadManagers.TryGetValue(id, out var manager)) return;
         if (!manager.HasMetadata)
@@ -397,17 +654,8 @@ public sealed class TorrentEngineService : IAsyncDisposable
     {
         _pausedDownloadIds.Remove(id);
         if (!_downloadManagers.TryGetValue(id, out var manager)) return;
-        await manager.StartAsync();
-        _ = manager.TrackerManager.AnnounceAsync(CancellationToken.None);
-        _ = manager.DhtAnnounceAsync();
-        _ = manager.LocalPeerAnnounceAsync();
-        var vm = Downloads.FirstOrDefault(d => d.Id == id);
-        if (vm != null)
-        {
-            vm.IsPaused = false;
-            vm.StateText = "Resuming";
-        }
-        SaveDownloadsManifest();
+        await StartAndAnnounceAsync(manager);
+        ClearPausedDownloadState(id, "Resuming", forceSave: true);
     }
 
     public async Task PauseAllActiveDownloadsAsync()
@@ -442,7 +690,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
             _streamRequesters.Remove(id);
         }
 
-        var vm = Downloads.FirstOrDefault(d => d.Id == id);
+        var vm = FindDownloadViewModel(id);
         if (vm != null)
         {
             RunOnUiThread(() => Downloads.Remove(vm));
@@ -461,6 +709,8 @@ public sealed class TorrentEngineService : IAsyncDisposable
             throw new ArgumentException("Invalid magnet:? URI.");
 
         await _streamLock.WaitAsync(ct);
+        var lockHeld = true;
+        var myGeneration = Interlocked.Increment(ref _streamGeneration);
         try
         {
             await DisposeHttpStreamsOnlyAsync();
@@ -468,6 +718,11 @@ public sealed class TorrentEngineService : IAsyncDisposable
             var infoHex = magnet.InfoHashes.V1OrV2.ToHex();
             var existingDownload = _downloadManagers.Values.FirstOrDefault(
                 m => string.Equals(m.InfoHashes.V1OrV2.ToHex(), infoHex, StringComparison.OrdinalIgnoreCase));
+            var existingId = existingDownload != null
+                ? (_downloadManagers.FirstOrDefault(kvp => ReferenceEquals(kvp.Value, existingDownload)).Key ?? infoHex)
+                : null;
+            var wasExistingPaused = existingId != null &&
+                (_pausedDownloadIds.Contains(existingId) || existingDownload!.State is TorrentState.Paused or TorrentState.Stopped);
 
             TorrentManager manager;
             FastStreamingPieceRequester? requester = null;
@@ -479,26 +734,22 @@ public sealed class TorrentEngineService : IAsyncDisposable
                     await DisposeTempStreamManagerAsync();
 
                 manager = existingDownload;
-                if (!manager.Complete)
+                if (!manager.HasMetadata && manager.State is TorrentState.Stopped or TorrentState.Paused)
                 {
-                    if (!_streamRequesters.TryGetValue(infoHex, out requester))
-                    {
-                        requester = new FastStreamingPieceRequester();
-                        _streamRequesters[infoHex] = requester;
-                    }
-                    await manager.ChangePickerAsync(requester);
+                    if (existingId != null)
+                        ClearPausedDownloadState(existingId, "Fetching Metadata");
+                    await StartAndAnnounceAsync(manager);
+                    if (existingId != null)
+                        ClearPausedDownloadState(existingId, "Fetching Metadata");
                 }
-                if (manager.State is TorrentState.Stopped or TorrentState.Paused)
-                    await manager.StartAsync();
             }
             else if (_tempStreamManager != null &&
                      string.Equals(_tempStreamManager.InfoHashes.V1OrV2.ToHex(), infoHex, StringComparison.OrdinalIgnoreCase))
             {
                 manager = _tempStreamManager;
-                _streamRequesters.TryGetValue(infoHex, out requester);
                 isTemp = true;
-                if (manager.State is TorrentState.Stopped or TorrentState.Paused)
-                    await manager.StartAsync();
+                if (!manager.HasMetadata && manager.State is TorrentState.Stopped or TorrentState.Paused)
+                    await StartAndAnnounceAsync(manager);
             }
             else
             {
@@ -509,144 +760,197 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 var allTrackers = CollectAllTrackerUrls(magnet);
                 var seedMagnet = CreateSeedMagnet(magnet, allTrackers);
                 manager = await _engine.AddAsync(seedMagnet, dir, CreateHighSpeedTorrentSettings());
-                await AttachAllTrackerTiersAsync(manager, allTrackers);
-                requester = new FastStreamingPieceRequester();
-                _streamRequesters[infoHex] = requester;
-                await manager.ChangePickerAsync(requester);
                 _tempStreamManager = manager;
                 isTemp = true;
-                await manager.StartAsync();
-                _ = manager.TrackerManager.AnnounceAsync(CancellationToken.None);
-                _ = manager.DhtAnnounceAsync();
-                _ = manager.LocalPeerAnnounceAsync();
+                await AttachAllTrackerTiersAsync(manager, allTrackers);
+                // Keep default metadata path active until HasMetadata == true before attaching FastStreamingPieceRequester.
+                // When cached metadata already loaded on AddAsync, avoid a Start -> Stop -> Start double-announce burst.
+                if (!manager.HasMetadata)
+                {
+                    await StartAndAnnounceAsync(manager);
+                }
             }
 
             _activeStreamManager = manager;
             ActiveStreamTitle = !string.IsNullOrWhiteSpace(title) ? title! : (manager.Torrent?.Name ?? infoHex);
 
-            if (!manager.HasMetadata)
+            try
             {
-                await manager.WaitForMetadataAsync(ct);
-            }
-
-            var indexedFiles = manager.Files
-                .Select((f, idx) => (File: f, Index: idx))
-                .ToList();
-
-            var mediaOptions = indexedFiles
-                .Where(x => IsStreamableMediaFile(x.File.Path))
-                .OrderByDescending(x => IsVideoFile(x.File.Path))
-                .ThenByDescending(x => x.File.Length)
-                .Select(x => new MediaFileOption
+                if (!manager.HasMetadata)
                 {
-                    FileIndex = x.Index,
-                    Name = Path.GetFileName(x.File.Path),
-                    RelativePath = x.File.Path.Replace('\\', '/'),
-                    Length = x.File.Length,
-                    SizeFormatted = SearchService.HumanizeSize(x.File.Length),
-                    IsVideo = IsVideoFile(x.File.Path)
-                })
-                .ToList();
+                    await WaitForMetadataWithTimeoutAsync(manager, StreamMetadataTimeout, ct);
+                }
 
-            if (mediaOptions.Count == 0)
-            {
-                _activeStreamManager = null;
-                _activeStreamFile = null;
-                if (isTemp) await DisposeTempStreamManagerAsync();
-                return null;
-            }
+                var indexedFiles = manager.Files
+                    .Select((f, idx) => (File: f, Index: idx))
+                    .ToList();
 
-            MediaFileOption? chosenOption;
-            if (preferredFileIndex.HasValue)
-            {
-                chosenOption = mediaOptions.FirstOrDefault(m => m.FileIndex == preferredFileIndex.Value) ?? mediaOptions[0];
-            }
-            else if (mediaOptions.Count == 1)
-            {
-                chosenOption = mediaOptions[0];
-            }
-            else
-            {
-                chosenOption = await pickMediaFile(mediaOptions);
-                if (chosenOption == null)
+                var mediaOptions = indexedFiles
+                    .Where(x => IsStreamableMediaFile(x.File.Path))
+                    .OrderByDescending(x => IsVideoFile(x.File.Path))
+                    .ThenByDescending(x => x.File.Length)
+                    .Select(x => new MediaFileOption
+                    {
+                        FileIndex = x.Index,
+                        Name = Path.GetFileName(x.File.Path),
+                        RelativePath = x.File.Path.Replace('\\', '/'),
+                        Length = x.File.Length,
+                        SizeFormatted = SearchService.HumanizeSize(x.File.Length),
+                        IsVideo = IsVideoFile(x.File.Path)
+                    })
+                    .ToList();
+
+                if (mediaOptions.Count == 0)
                 {
                     _activeStreamManager = null;
                     _activeStreamFile = null;
                     if (isTemp) await DisposeTempStreamManagerAsync();
-                    throw new OperationCanceledException();
+                    return null;
                 }
-            }
 
-            var targetFile = manager.Files[chosenOption.FileIndex];
-            _activeStreamFile = targetFile;
-            ActiveStreamTitle = !string.IsNullOrWhiteSpace(title) ? title! : (manager.Torrent?.Name ?? chosenOption.Name);
-
-            if (isTemp)
-            {
-                foreach (var entry in indexedFiles)
+                MediaFileOption? chosenOption;
+                if (preferredFileIndex.HasValue)
                 {
-                    if (entry.Index == chosenOption.FileIndex)
-                        await manager.SetFilePriorityAsync(entry.File, Priority.Highest);
-                    else if (IsSubtitleFile(entry.File.Path) && entry.File.Length <= 2_000_000)
-                        await manager.SetFilePriorityAsync(entry.File, Priority.High);
-                    else
-                        await manager.SetFilePriorityAsync(entry.File, Priority.DoNotDownload);
+                    chosenOption = mediaOptions.FirstOrDefault(m => m.FileIndex == preferredFileIndex.Value) ?? mediaOptions[0];
                 }
-            }
-            else
-            {
-                await manager.SetFilePriorityAsync(targetFile, Priority.Highest);
-            }
-
-            _activeMediaSessionCts = new CancellationTokenSource();
-            var sessionToken = _activeMediaSessionCts.Token;
-
-            string streamUri;
-            if (targetFile.BitField.PercentComplete >= 100.0 && File.Exists(targetFile.DownloadCompleteFullPath))
-            {
-                streamUri = new Uri(targetFile.DownloadCompleteFullPath).AbsoluteUri;
-            }
-            else
-            {
-                requester?.ConfigureTarget(targetFile, enableTailProbe: IsContainerWithTailIndex(targetFile.Path));
-                streamUri = _mediaHttpServer.Register(manager, targetFile, requester, sessionToken);
-
-                // Fetch only the first playback piece (not a huge multi-piece chunk) before launching LibVLC
-                await WaitForInitialPieceAsync(manager, targetFile, ct);
-            }
-
-            var subtitleUris = new List<string>();
-            foreach (var sub in indexedFiles.Where(x => IsSubtitleFile(x.File.Path) && x.File.Length <= 2_000_000).Take(5))
-            {
-                try
+                else if (mediaOptions.Count == 1)
                 {
-                    if (sub.File.BitField.PercentComplete >= 100.0 && File.Exists(sub.File.DownloadCompleteFullPath))
+                    chosenOption = mediaOptions[0];
+                }
+                else
+                {
+                    // Never hold _streamLock while awaiting modal FilePickerWindow (avoids UI deadlock on close)
+                    lockHeld = false;
+                    _streamLock.Release();
+                    try
                     {
-                        subtitleUris.Add(new Uri(sub.File.DownloadCompleteFullPath).AbsoluteUri);
+                        chosenOption = await pickMediaFile(mediaOptions);
                     }
-                    else
+                    finally
                     {
-                        subtitleUris.Add(_mediaHttpServer.Register(manager, sub.File, requester: null, sessionToken));
+                        await _streamLock.WaitAsync(CancellationToken.None);
+                        lockHeld = true;
+                    }
+
+                    ct.ThrowIfCancellationRequested();
+                    if (myGeneration != Interlocked.Read(ref _streamGeneration))
+                        throw new OperationCanceledException(ct);
+                    if (chosenOption == null)
+                        throw new OperationCanceledException();
+
+                    var promotedDownload = _downloadManagers.Values.FirstOrDefault(
+                        m => string.Equals(m.InfoHashes.V1OrV2.ToHex(), infoHex, StringComparison.OrdinalIgnoreCase));
+                    if (promotedDownload != null)
+                    {
+                        manager = promotedDownload;
+                        isTemp = false;
+                        existingDownload = promotedDownload;
+                        existingId = _downloadManagers.FirstOrDefault(kvp => ReferenceEquals(kvp.Value, promotedDownload)).Key ?? infoHex;
+                        _activeStreamManager = manager;
+                        indexedFiles = manager.Files.Select((f, idx) => (File: f, Index: idx)).ToList();
+                    }
+                    else if (!ReferenceEquals(manager, _tempStreamManager))
+                    {
+                        throw new OperationCanceledException(ct);
                     }
                 }
-                catch
-                {
-                    // Non-fatal if companion subtitle stream fails
-                }
-            }
 
-            return new ActiveStreamHandle(
-                ActiveStreamTitle,
-                streamUri,
-                chosenOption,
-                mediaOptions,
-                subtitleUris,
-                manager,
-                isTemp);
+                var targetFile = manager.Files[chosenOption.FileIndex];
+                _activeStreamFile = targetFile;
+                ActiveStreamTitle = !string.IsNullOrWhiteSpace(title) ? title! : (manager.Torrent?.Name ?? chosenOption.Name);
+
+                _activeMediaSessionCts = new CancellationTokenSource();
+                var sessionToken = _activeMediaSessionCts.Token;
+
+                string streamUri;
+                if (targetFile.BitField.PercentComplete >= 100.0 && File.Exists(targetFile.DownloadCompleteFullPath))
+                {
+                    await ApplyStreamPrioritiesAsync(manager, indexedFiles, chosenOption.FileIndex, targetFile, isTemp);
+                    streamUri = new Uri(targetFile.DownloadCompleteFullPath).AbsoluteUri;
+                }
+                else
+                {
+                    if (!_streamRequesters.TryGetValue(infoHex, out requester))
+                    {
+                        requester = await EnsureStreamingPickerAsync(manager, infoHex, ct);
+                    }
+
+                    await ApplyStreamPrioritiesAsync(manager, indexedFiles, chosenOption.FileIndex, targetFile, isTemp);
+                    requester.ConfigureTarget(targetFile, enableTailProbe: IsContainerWithTailIndex(targetFile.Path));
+                    if (existingId != null)
+                        _pausedDownloadIds.Remove(existingId);
+                    if (manager.State is TorrentState.Stopped or TorrentState.Paused)
+                        await StartAndAnnounceAsync(manager);
+                    if (existingId != null)
+                        ClearPausedDownloadState(existingId, "Streaming", forceSave: wasExistingPaused);
+
+                    streamUri = _mediaHttpServer.Register(manager, targetFile, requester, sessionToken);
+
+                    // Fetch only the first playback piece (bounded timeout) before launching LibVLC
+                    await WaitForInitialPieceWithTimeoutAsync(manager, targetFile, StreamInitialPieceTimeout, ct);
+                }
+
+                var subtitleUris = new List<string>();
+                foreach (var sub in indexedFiles.Where(x => IsSubtitleFile(x.File.Path) && x.File.Length <= 2_000_000).Take(5))
+                {
+                    try
+                    {
+                        if (sub.File.BitField.PercentComplete >= 100.0 && File.Exists(sub.File.DownloadCompleteFullPath))
+                        {
+                            subtitleUris.Add(new Uri(sub.File.DownloadCompleteFullPath).AbsoluteUri);
+                        }
+                        else
+                        {
+                            subtitleUris.Add(_mediaHttpServer.Register(manager, sub.File, requester: null, sessionToken));
+                        }
+                    }
+                    catch
+                    {
+                        // Non-fatal if companion subtitle stream fails
+                    }
+                }
+
+                return new ActiveStreamHandle(
+                    ActiveStreamTitle,
+                    streamUri,
+                    chosenOption,
+                    mediaOptions,
+                    subtitleUris,
+                    manager,
+                    isTemp,
+                    BuildEnrichedMagnetUri(manager));
+            }
+            catch
+            {
+                if (myGeneration == Interlocked.Read(ref _streamGeneration))
+                {
+                    await DisposeHttpStreamsOnlyAsync();
+                    _activeStreamManager = null;
+                    _activeStreamFile = null;
+                    if (isTemp)
+                    {
+                        ActiveStreamTitle = string.Empty;
+                        await DisposeTempStreamManagerAsync();
+                    }
+                    else if (wasExistingPaused && existingId != null)
+                    {
+                        try
+                        {
+                            await PauseDownloadAsync(existingId);
+                        }
+                        catch
+                        {
+                            // Best-effort restore paused state when streaming aborts before starting
+                        }
+                    }
+                }
+                throw;
+            }
         }
         finally
         {
-            _streamLock.Release();
+            if (lockHeld)
+                _streamLock.Release();
         }
     }
 
@@ -656,22 +960,66 @@ public sealed class TorrentEngineService : IAsyncDisposable
         CancellationToken ct = default)
     {
         if (!_downloadManagers.TryGetValue(id, out var manager)) return null;
-        return await StartStreamAsync(manager.MagnetLink.ToV1String(), manager.Name, pickMediaFile, ct: ct);
+        var magnetUri = FindDownloadViewModel(id)?.MagnetUri is { Length: > 0 } saved
+            ? saved
+            : BuildEnrichedMagnetUri(manager);
+        return await StartStreamAsync(magnetUri, manager.Name, pickMediaFile, ct: ct);
     }
 
     private static bool IsContainerWithTailIndex(string path) =>
         Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".m4v" or ".mov";
 
-    private static async Task WaitForInitialPieceAsync(TorrentManager manager, ITorrentManagerFile targetFile, CancellationToken ct)
+    private static async Task WaitForMetadataWithTimeoutAsync(TorrentManager manager, TimeSpan timeout, CancellationToken ct)
+    {
+        if (manager.HasMetadata) return;
+
+        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        var nextNudge = Environment.TickCount64 + 12_000;
+        while (!manager.HasMetadata)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (manager.State is TorrentState.Stopped or TorrentState.Error)
+                throw new InvalidOperationException("Stream stopped before torrent metadata could be fetched.");
+
+            var now = Environment.TickCount64;
+            if (now >= deadline)
+                throw new TimeoutException($"Could not load torrent metadata within {Math.Max(1, (int)timeout.TotalSeconds)}s — no active peers responded. Try Download Instead.");
+
+            if (now >= nextNudge)
+            {
+                nextNudge = now + 12_000;
+                if (manager.OpenConnections < 20)
+                    TriggerPeerDiscovery(manager);
+            }
+
+            await Task.Delay(100, ct);
+        }
+    }
+
+    private static async Task WaitForInitialPieceWithTimeoutAsync(TorrentManager manager, ITorrentManagerFile targetFile, TimeSpan timeout, CancellationToken ct)
     {
         var firstPiece = targetFile.StartPieceIndex;
         if (manager.Bitfield[firstPiece]) return;
 
+        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        var nextNudge = Environment.TickCount64 + 10_000;
         while (!manager.Bitfield[firstPiece])
         {
             ct.ThrowIfCancellationRequested();
             if (manager.State is TorrentState.Stopped or TorrentState.Error)
-                break;
+                throw new InvalidOperationException("Stream stopped before the first media chunk could be downloaded.");
+
+            var now = Environment.TickCount64;
+            if (now >= deadline)
+                throw new TimeoutException($"Stream timed out after {Math.Max(1, (int)timeout.TotalSeconds)}s waiting for the first video chunk (no active seeders). Try Download Instead.");
+
+            if (now >= nextNudge)
+            {
+                nextNudge = now + 10_000;
+                if (manager.OpenConnections < 15)
+                    TriggerPeerDiscovery(manager);
+            }
+
             await Task.Delay(50, ct);
         }
     }
@@ -681,6 +1029,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
         await _streamLock.WaitAsync();
         try
         {
+            Interlocked.Increment(ref _streamGeneration);
             await DisposeHttpStreamsOnlyAsync();
             await DisposeTempStreamManagerAsync();
             _activeStreamManager = null;
@@ -709,6 +1058,22 @@ public sealed class TorrentEngineService : IAsyncDisposable
         return Task.CompletedTask;
     }
 
+    private static async Task StopManagerBoundedAsync(TorrentManager manager)
+    {
+        try
+        {
+            if (manager.State is TorrentState.Stopped)
+                return;
+
+            var stopTask = manager.StopAsync(TimeSpan.FromSeconds(1));
+            await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best-effort bounded stop
+        }
+    }
+
     private async Task DisposeTempStreamManagerAsync()
     {
         if (_tempStreamManager != null)
@@ -718,8 +1083,9 @@ public sealed class TorrentEngineService : IAsyncDisposable
             _streamRequesters.Remove(mgr.InfoHashes.V1OrV2.ToHex());
             try
             {
-                await mgr.StopAsync();
-                await _engine.RemoveAsync(mgr, RemoveMode.CacheDataAndDownloadedData);
+                await StopManagerBoundedAsync(mgr);
+                var removeTask = _engine.RemoveAsync(mgr, RemoveMode.CacheDataAndDownloadedData);
+                await Task.WhenAny(removeTask, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
             }
             catch
             {
@@ -744,10 +1110,12 @@ public sealed class TorrentEngineService : IAsyncDisposable
 
     private void PollStatsSafe()
     {
+        if (_isDisposing) return;
         try
         {
             PostOnUiThread(() =>
             {
+                if (_isDisposing) return;
                 _pollTickCount++;
                 var shouldReannounce = _pollTickCount % 60 == 0;
                 foreach (var mgr in _engine.Torrents)
@@ -788,7 +1156,9 @@ public sealed class TorrentEngineService : IAsyncDisposable
                     };
 
                     var totalBytes = mgr.Torrent?.Size ?? 0;
-                    var gotBytes = mgr.Monitor.DataBytesReceived;
+                    var gotBytes = totalBytes > 0
+                        ? ComputeDownloadedBytes(totalBytes, mgr.Progress, vm.IsComplete)
+                        : mgr.Monitor.DataBytesReceived;
                     vm.SizeText = totalBytes > 0
                         ? $"{SearchService.HumanizeSize(gotBytes)} / {SearchService.HumanizeSize(totalBytes)}"
                         : "Metadata pending…";
@@ -836,6 +1206,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _isDisposing = true;
         if (_pollTimer != null)
         {
             await _pollTimer.DisposeAsync();
@@ -851,7 +1222,10 @@ public sealed class TorrentEngineService : IAsyncDisposable
         try
         {
             SaveDownloadsManifest();
-            await _engine.StopAllAsync();
+            // Bound per-torrent tracker stop wait so unreachable trackers cannot stall exit
+            await Task.WhenAll(_engine.Torrents.Select(StopManagerBoundedAsync)).ConfigureAwait(false);
+            var stopAllTask = _engine.StopAllAsync();
+            await Task.WhenAny(stopAllTask, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
             _engine.Dispose();
         }
         catch

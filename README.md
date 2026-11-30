@@ -22,7 +22,7 @@ A lightweight **Windows-native desktop BitTorrent search, dedicated stream playe
 
 ## 🖥️ Windows Native Application (`windows/`)
 
-Built with **.NET 8 WPF**, **MonoTorrent**, and embedded **LibVLCSharp** (`windows/MyTorrent`), packaged as a self-contained Windows installer (`MyTorrent-Setup-2.0.0.exe`) with zero external runtime or VLC install needed:
+Built with **.NET 8 WPF**, **MonoTorrent**, and embedded **LibVLCSharp** (`windows/MyTorrent`), packaged as a self-contained Windows installer (`MyTorrent-Setup-3.0.0.exe`) with zero external runtime or VLC install needed:
 
 - **Search Torrents**: Concurrent aggregation across 9 public sources (`ThePirateBay`, `Knaben`, `TorrentsCSV`, `LimeTorrents`, `InternetArchive`, `Nyaa`, `SubsPlease`, `1337x`, `EZTV`) with automatic Movie/Series IMDb dossier, Matched-first sorting, source telemetry ledger, seed/peer pills, and a 3-tier download speed estimate (`Speed: Fast` / `Moderate` / `Slow`) calculated from trackers and seeders.
 - **Dedicated Video Player Window**: Spawns an independent `MyTorrent Player` window that keeps playing even if the main window is minimized/closed to the system tray (closing the main window exits completely when no video is playing). Supports full VLC-style keyboard controls:
@@ -34,7 +34,7 @@ Built with **.NET 8 WPF**, **MonoTorrent**, and embedded **LibVLCSharp** (`windo
 
 ### Download & Install on Windows
 
-1. **Direct Setup Installer (`v2.0.0`)**: Download `MyTorrent-Setup-2.0.0.exe` from [GitHub Releases](https://github.com/Hurley2017/Magnet2Torrent/releases/tag/v2.0.0).
+1. **Direct Setup Installer (`v3.0.0`)**: Download `MyTorrent-Setup-3.0.0.exe` from [GitHub Releases](https://github.com/Hurley2017/Magnet2Torrent/releases/tag/v3.0.0).
 2. **Or PowerShell One-Liner (`iex`)**:
    ```powershell
    irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex

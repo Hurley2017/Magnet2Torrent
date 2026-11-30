@@ -144,7 +144,7 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
 
     private void EnsureVlcInitialized()
     {
-        if (_libVlc != null && _mediaPlayer != null) return;
+        if (_disposed || (_libVlc != null && _mediaPlayer != null)) return;
 
         Core.Initialize();
         _libVlc = new LibVLC("--no-video-title-show", "--http-reconnect", "--network-caching=1200", "--file-caching=600");
@@ -501,15 +501,43 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
 
     private void OverlayRoot_MouseMove(object sender, MouseEventArgs e) => WakeHud();
 
+    private bool IsVideoSurfaceClick(object? originalSource)
+    {
+        if (ReferenceEquals(originalSource, OverlayRoot))
+            return true;
+
+        var current = originalSource as DependencyObject;
+        while (current != null && !ReferenceEquals(current, OverlayRoot))
+        {
+            if (ReferenceEquals(current, TopHud) ||
+                ReferenceEquals(current, BottomHud) ||
+                ReferenceEquals(current, BufferingOverlay) ||
+                ReferenceEquals(current, OsdToast))
+            {
+                return false;
+            }
+            current = current is Visual
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+        return ReferenceEquals(current, OverlayRoot);
+    }
+
     private void OverlayRoot_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        => ProcessOverlayMouseDown(e.OriginalSource, e.ClickCount);
+
+    public void ProcessOverlayMouseDown(object? originalSource, int clickCount)
     {
         FocusPlayerSurface();
         WakeHud();
-        if (e.ClickCount == 2)
+        if (!IsVideoSurfaceClick(originalSource))
+            return;
+
+        if (clickCount == 2)
         {
             ToggleFullscreen();
         }
-        else if (e.OriginalSource == OverlayRoot)
+        else
         {
             TogglePlayPause();
         }
@@ -798,7 +826,8 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
                 e.Handled = true;
                 break;
 
-            case Key.OemPlus when !shift:
+            case Key.OemPlus:
+            case Key.Add:
                 AdjustRate(0f);
                 e.Handled = true;
                 break;
@@ -824,30 +853,42 @@ public partial class BuiltInPlayerControl : UserControl, IDisposable
             _hookedForegroundWindow = null;
         }
 
-        Task pending;
-        lock (_vlcSync)
-        {
-            pending = _pendingStopTask;
-        }
-        if (!pending.IsCompleted)
-        {
-            try { pending.Wait(3000); } catch { }
-        }
+        VlcVideoView.MediaPlayer = null;
 
         LibVLCSharp.Shared.MediaPlayer? mp;
         Media? media;
         LibVLC? vlc;
+        Task pending;
         lock (_vlcSync)
         {
+            pending = _pendingStopTask;
             mp = _mediaPlayer;
             media = _currentMedia;
             vlc = _libVlc;
             _mediaPlayer = null;
             _currentMedia = null;
             _libVlc = null;
+            _pendingStopTask = Task.CompletedTask;
         }
 
-        VlcVideoView.MediaPlayer = null;
+        if (!pending.IsCompleted)
+        {
+            try { pending.Wait(5000); } catch { }
+        }
+
+        if (pending.IsCompleted)
+        {
+            DisposeNativeVlc(mp, media, vlc);
+        }
+        else
+        {
+            // Never touch native LibVLC handles concurrently while an in-flight mp.Stop() task is still running
+            _ = pending.ContinueWith(_ => DisposeNativeVlc(mp, media, vlc), TaskScheduler.Default);
+        }
+    }
+
+    private static void DisposeNativeVlc(LibVLCSharp.Shared.MediaPlayer? mp, Media? media, LibVLC? vlc)
+    {
         if (mp != null)
         {
             try

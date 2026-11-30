@@ -56,6 +56,7 @@ public sealed class TorrentResult
     public string? Magnet { get; set; }
     public string? Desc { get; init; }
     public bool IsExactMatch { get; set; }
+    public bool HasUnknownSeeds { get; init; }
 
     public int TrackerCount { get; set; }
     public TorrentSpeedTier SpeedTier { get; set; } = TorrentSpeedTier.Slow;
@@ -69,8 +70,8 @@ public sealed class TorrentResult
     public string MetaLine => string.IsNullOrWhiteSpace(Time)
         ? $"//  {Provider}"
         : $"//  {Provider}  ·  {Time}";
-    public string SeedsText => $"Seeds: {Seeds}";
-    public string PeersText => $"Peers: {Peers}";
+    public string SeedsText => HasUnknownSeeds && Seeds <= 0 ? "Seeds: N/A" : $"Seeds: {Seeds}";
+    public string PeersText => HasUnknownSeeds && Peers <= 0 ? "Peers: N/A" : $"Peers: {Peers}";
 }
 
 public sealed class MediaMetadata
@@ -127,6 +128,25 @@ public sealed class SearchResponse
     public List<ProviderStat> ProviderStats { get; init; } = new();
     public MediaMetadata? Media { get; init; }
     public long DurationMs { get; init; }
+}
+
+public sealed class SearchNavigationHistory
+{
+    private readonly Stack<(string Query, SearchResponse? Data)> _stack = new();
+
+    public int Count => _stack.Count;
+
+    public void RecordNavigation(string nextQuery, SearchResponse? currentData)
+    {
+        var currentQuery = currentData?.Query ?? string.Empty;
+        if (string.Equals(nextQuery.Trim(), currentQuery, StringComparison.OrdinalIgnoreCase))
+            return;
+        _stack.Push((currentQuery, currentData));
+    }
+
+    public (string Query, SearchResponse? Data) Pop() => _stack.Pop();
+
+    public void Clear() => _stack.Clear();
 }
 
 public sealed class MediaFileOption

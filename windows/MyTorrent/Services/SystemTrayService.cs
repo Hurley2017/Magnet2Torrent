@@ -46,7 +46,6 @@ public sealed class SystemTrayService : IDisposable
             ContextMenuStrip = menu,
             Visible = false
         };
-        _notifyIcon.DoubleClick += (_, _) => RestoreRequested?.Invoke();
         _notifyIcon.MouseClick += (_, e) =>
         {
             if (e.Button == WinForms.MouseButtons.Left)

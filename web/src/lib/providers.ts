@@ -8,13 +8,17 @@ const USER_AGENT =
 
 const DEFAULT_TRACKERS = [
   'udp://tracker.opentrackr.org:1337/announce',
+  'udp://open.demonii.com:1337/announce',
   'udp://open.stealth.si:80/announce',
   'udp://tracker.torrent.eu.org:451/announce',
+  'udp://explodie.org:6969/announce',
+  'udp://tracker-udp.gbitt.info:80/announce',
   'udp://tracker.bittor.pw:1337/announce',
-  'udp://public.popcorn-tracker.org:6969/announce',
   'udp://tracker.dler.org:6969/announce',
-  'udp://exodus.desync.com:6969/announce',
-  'udp://open.demonii.com:1337/announce',
+  'udp://tracker.filemail.com:6969/announce',
+  'udp://tracker.qu.ax:6969/announce',
+  'http://tracker.opentrackr.org:1337/announce',
+  'https://tracker.opentrackr.org:443/announce',
 ];
 
 const ALLOWED_MAGNET_HOSTS = new Set([

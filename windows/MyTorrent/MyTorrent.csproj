@@ -9,7 +9,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>MyTorrent</AssemblyName>
     <RootNamespace>MyTorrent</RootNamespace>
-    <Version>2.0.0</Version>
+    <Version>3.0.0</Version>
     <Product>MyTorrent</Product>
     <Company>MyTorrent</Company>
     <Description>Minimal Windows-native BitTorrent search, built-in stream player, and magnet download client.</Description>

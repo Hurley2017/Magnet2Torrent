@@ -24,6 +24,7 @@ public partial class PlayerWindow : Window
     private ResizeMode _savedResizeMode = ResizeMode.CanResize;
 
     public BuiltInPlayerControl EmbeddedPlayer => PlayerControl;
+    public bool HasStoppedStreamOnClose { get; private set; }
 
     public event Action<MediaFileOption>? TrackSwitchRequested;
 
@@ -133,8 +134,25 @@ public partial class PlayerWindow : Window
             Hide();
             PlayerControl.ExitFullscreenIfNeeded();
             if (_stopStreamCallback != null)
-                await _stopStreamCallback();
-            await PlayerControl.StopPlaybackAsync();
+            {
+                try
+                {
+                    HasStoppedStreamOnClose = true;
+                    await _stopStreamCallback();
+                }
+                catch
+                {
+                    // Ensure window always finishes closing even if stream teardown fails
+                }
+            }
+            try
+            {
+                await PlayerControl.StopPlaybackAsync();
+            }
+            catch
+            {
+                // Ensure Dispose() in Closed still completes safely
+            }
         }
         finally
         {

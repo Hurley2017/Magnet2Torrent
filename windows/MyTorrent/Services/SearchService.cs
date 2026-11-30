@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -18,8 +20,13 @@ public sealed partial class SearchService
 {
     private static readonly HttpClient Http = CreateHttpClient();
 
-    private static readonly TimeSpan ProviderTimeout = TimeSpan.FromMilliseconds(4500);
+    private static readonly TimeSpan ProviderTimeout = TimeSpan.FromMilliseconds(6000);
     private static readonly TimeSpan MediaTimeout = TimeSpan.FromMilliseconds(2600);
+
+    private static readonly string[] LimeTorrentsMirrors = ["https://www.limetorrents.lol", "https://www.limetorrents.info"];
+    private static readonly string[] X1337Mirrors = ["https://www.1337x.to", "https://x1337x.cc"];
+    private static readonly string[] EztvMirrors = ["https://eztvx.to", "https://eztv.re"];
+    private static readonly string[] NyaaMirrors = ["https://nyaa.si"];
 
     public static readonly string[] DefaultTrackers =
     [
@@ -27,14 +34,10 @@ public sealed partial class SearchService
         "udp://open.demonii.com:1337/announce",
         "udp://open.stealth.si:80/announce",
         "udp://tracker.torrent.eu.org:451/announce",
-        "udp://exodus.desync.com:6969/announce",
-        "udp://tracker.openbittorrent.com:6969/announce",
         "udp://explodie.org:6969/announce",
         "udp://tracker-udp.gbitt.info:80/announce",
-        "udp://p4p.arenabg.com:1337/announce",
         "udp://tracker.bittor.pw:1337/announce",
         "udp://tracker.dler.org:6969/announce",
-        "udp://tracker.theoks.net:6969/announce",
         "udp://tracker.filemail.com:6969/announce",
         "udp://tracker.qu.ax:6969/announce",
         "http://tracker.opentrackr.org:1337/announce",
@@ -44,26 +47,12 @@ public sealed partial class SearchService
     public static readonly string[] AllPublicTrackers =
     [
         .. DefaultTrackers,
-        "udp://tracker.dump.cl:6969/announce",
-        "udp://tracker.skyts.net:6969/announce",
-        "udp://tracker1.bt.moack.co.kr:80/announce",
         "udp://retracker01-msk-virt.corbina.net:80/announce",
         "udp://bittorrent-tracker.e-n-c-r-y-p-t.net:1337/announce",
-        "udp://tracker.fnix.net:6969/announce",
-        "udp://tracker.tryhackx.org:6969/announce",
-        "udp://isk.richardsw.club:6969/announce",
         "udp://martin-gebhardt.eu:25/announce",
-        "udp://ns-1.x-fins.com:6969/announce",
         "udp://leet-tracker.moe:1337/announce",
         "udp://t.overflow.biz:6969/announce",
-        "udp://bandito.byterev.net:6969/announce",
-        "udp://wepzone.net:6969/announce",
         "udp://tracker.therarbg.to:6969/announce",
-        "udp://tracker.tvunderground.org.ru:3218/announce",
-        "udp://bt.ktrackers.com:6666/announce",
-        "http://tracker.bt4g.com:2095/announce",
-        "http://tracker.files.fm:6969/announce",
-        "https://tracker.renfei.net:443/announce",
         "http://tracker.mywaifu.best:6969/announce",
         "http://bt1.archive.org:6969/announce",
         "http://bt2.archive.org:6969/announce"
@@ -99,9 +88,11 @@ public sealed partial class SearchService
 
     private static HttpClient CreateHttpClient()
     {
-        var handler = new HttpClientHandler
+        var handler = new SocketsHttpHandler
         {
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+            ConnectTimeout = TimeSpan.FromMilliseconds(3500),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2)
         };
         var client = new HttpClient(handler);
         client.DefaultRequestHeaders.TryAddWithoutValidation(
@@ -199,16 +190,53 @@ public sealed partial class SearchService
         return await JsonDocument.ParseAsync(stream, cancellationToken: cts.Token).ConfigureAwait(false);
     }
 
+    private static async Task<(string BaseUrl, string Html)> FetchHtmlWithMirrorsAsync(
+        string[] mirrors,
+        string pathAndQuery,
+        CancellationToken ct)
+    {
+        Exception? lastErr = null;
+        foreach (var baseUrl in mirrors)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var html = await FetchTextAsync($"{baseUrl}{pathAndQuery}", ProviderTimeout, ct).ConfigureAwait(false);
+                return (baseUrl, html);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                lastErr = ex;
+            }
+        }
+        throw lastErr ?? new HttpRequestException("All provider mirrors failed.");
+    }
+
     // ─── Individual Provider Implementations ─────────────────────────────────
 
     private static async Task<List<TorrentResult>> SearchThePirateBayAsync(string query, CancellationToken ct)
     {
         var url = $"https://apibay.org/q.php?q={Uri.EscapeDataString(query)}&cat=";
-        using var doc = await FetchJsonAsync(url, null, ProviderTimeout, ct).ConfigureAwait(false);
-        if (doc.RootElement.ValueKind != JsonValueKind.Array) return [];
+        JsonDocument doc;
+        try
+        {
+            doc = await FetchJsonAsync(url, null, ProviderTimeout, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested &&
+            (ex is OperationCanceledException or TaskCanceledException or TimeoutException))
+        {
+            // apibay.org can stall on cold DB queries then answer quickly once warmed
+            doc = await FetchJsonAsync(url, null, TimeSpan.FromMilliseconds(4500), ct).ConfigureAwait(false);
+        }
+        using var ownedDoc = doc;
+        if (ownedDoc.RootElement.ValueKind != JsonValueKind.Array) return [];
 
         var list = new List<TorrentResult>();
-        foreach (var el in doc.RootElement.EnumerateArray())
+        foreach (var el in ownedDoc.RootElement.EnumerateArray())
         {
             var id = GetStr(el, "id");
             var name = GetStr(el, "name");
@@ -357,6 +385,7 @@ public sealed partial class SearchService
                 SizeBytes = bytes,
                 Seeds = 0,
                 Peers = 0,
+                HasUnknownSeeds = true,
                 Time = pub.Length >= 10 ? pub[..10] : pub,
                 Magnet = BuildMagnet(btih, title),
                 Desc = $"https://archive.org/details/{identifier}"
@@ -367,8 +396,10 @@ public sealed partial class SearchService
 
     private static async Task<List<TorrentResult>> SearchLimeTorrentsAsync(string query, CancellationToken ct)
     {
-        const string baseUrl = "https://www.limetorrents.lol";
-        var html = await FetchTextAsync($"{baseUrl}/search/all/{Uri.EscapeDataString(query)}/seeds/1/", ProviderTimeout, ct).ConfigureAwait(false);
+        var (baseUrl, html) = await FetchHtmlWithMirrorsAsync(
+            LimeTorrentsMirrors,
+            $"/search/all/{Uri.EscapeDataString(query)}/seeds/1/",
+            ct).ConfigureAwait(false);
 
         var htmlDoc = new HtmlDocument();
         htmlDoc.LoadHtml(html);
@@ -422,8 +453,10 @@ public sealed partial class SearchService
 
     private static async Task<List<TorrentResult>> SearchNyaaAsync(string query, CancellationToken ct)
     {
-        const string baseUrl = "https://nyaa.si";
-        var html = await FetchTextAsync($"{baseUrl}/?f=0&c=0_0&q={Uri.EscapeDataString(query)}&s=seeders&o=desc", ProviderTimeout, ct).ConfigureAwait(false);
+        var (baseUrl, html) = await FetchHtmlWithMirrorsAsync(
+            NyaaMirrors,
+            $"/?f=0&c=0_0&q={Uri.EscapeDataString(query)}&s=seeders&o=desc",
+            ct).ConfigureAwait(false);
 
         var htmlDoc = new HtmlDocument();
         htmlDoc.LoadHtml(html);
@@ -504,6 +537,7 @@ public sealed partial class SearchService
                     SizeBytes = bytes,
                     Seeds = 0,
                     Peers = 0,
+                    HasUnknownSeeds = true,
                     Time = dateStr,
                     Magnet = magnet,
                     Desc = string.IsNullOrWhiteSpace(page) ? null : $"https://subsplease.org/shows/{page}"
@@ -515,8 +549,10 @@ public sealed partial class SearchService
 
     private static async Task<List<TorrentResult>> Search1337xAsync(string query, CancellationToken ct)
     {
-        const string baseUrl = "https://www.1337x.to";
-        var html = await FetchTextAsync($"{baseUrl}/search/{Uri.EscapeDataString(query)}/1/", ProviderTimeout, ct).ConfigureAwait(false);
+        var (baseUrl, html) = await FetchHtmlWithMirrorsAsync(
+            X1337Mirrors,
+            $"/search/{Uri.EscapeDataString(query)}/1/",
+            ct).ConfigureAwait(false);
 
         var htmlDoc = new HtmlDocument();
         htmlDoc.LoadHtml(html);
@@ -572,9 +608,11 @@ public sealed partial class SearchService
 
     private static async Task<List<TorrentResult>> SearchEztvAsync(string query, CancellationToken ct)
     {
-        const string baseUrl = "https://eztvx.to";
         var slug = Uri.EscapeDataString(MultiSpaceRegex().Replace(query.Trim(), "-"));
-        var html = await FetchTextAsync($"{baseUrl}/search/{slug}", ProviderTimeout, ct).ConfigureAwait(false);
+        var (baseUrl, html) = await FetchHtmlWithMirrorsAsync(
+            EztvMirrors,
+            $"/search/{slug}",
+            ct).ConfigureAwait(false);
 
         var htmlDoc = new HtmlDocument();
         htmlDoc.LoadHtml(html);
@@ -668,6 +706,32 @@ public sealed partial class SearchService
         };
     }
 
+    public static bool IsAcceptableMediaMatch(string candidateTitle, string cleanedQuery)
+    {
+        var normQuery = NormalizeTitle(cleanedQuery);
+        var normCandidate = NormalizeTitle(candidateTitle);
+        if (string.IsNullOrEmpty(normQuery) || string.IsNullOrEmpty(normCandidate))
+            return false;
+        if (normCandidate == normQuery)
+            return true;
+
+        var queryTokens = normQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var candTokens = new HashSet<string>(
+            normCandidate.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+            StringComparer.Ordinal);
+        if (queryTokens.Length == 0 || candTokens.Count == 0)
+            return false;
+
+        var significant = queryTokens.Where(t => t.Length >= 2 && t != "the").ToArray();
+        if (significant.Length == 0)
+            significant = queryTokens;
+
+        if (!significant.All(candTokens.Contains))
+            return false;
+
+        return candTokens.Count <= Math.Max(queryTokens.Length * 2 + 2, 6);
+    }
+
     private static async Task<CatalogCandidate?> TryFetchTopCandidateAsync(string url, string type, string fallbackName, CancellationToken ct)
     {
         try
@@ -675,17 +739,33 @@ public sealed partial class SearchService
             using var doc = await FetchJsonAsync(url, null, MediaTimeout, ct).ConfigureAwait(false);
             if (!doc.RootElement.TryGetProperty("metas", out var metas) || metas.ValueKind != JsonValueKind.Array || metas.GetArrayLength() == 0)
                 return null;
-            var top = metas[0];
-            var id = NullIfEmpty(GetStr(top, "imdb_id")) ?? NullIfEmpty(GetStr(top, "id"));
-            if (id == null) return null;
-            return new CatalogCandidate
+
+            var normQuery = NormalizeTitle(fallbackName);
+            CatalogCandidate? bestMatch = null;
+            var limit = Math.Min(metas.GetArrayLength(), 6);
+            for (var i = 0; i < limit; i++)
             {
-                Id = id,
-                Type = type,
-                Name = NullIfEmpty(GetStr(top, "name")) ?? fallbackName,
-                Poster = NullIfEmpty(GetStr(top, "poster")),
-                ReleaseInfo = NullIfEmpty(GetStr(top, "releaseInfo"))
-            };
+                var meta = metas[i];
+                var id = NullIfEmpty(GetStr(meta, "imdb_id")) ?? NullIfEmpty(GetStr(meta, "id"));
+                if (id == null) continue;
+                var candidateName = NullIfEmpty(GetStr(meta, "name"));
+                if (candidateName == null || !IsAcceptableMediaMatch(candidateName, fallbackName))
+                    continue;
+
+                var cand = new CatalogCandidate
+                {
+                    Id = id,
+                    Type = type,
+                    Name = candidateName,
+                    Poster = NullIfEmpty(GetStr(meta, "poster")),
+                    ReleaseInfo = NullIfEmpty(GetStr(meta, "releaseInfo"))
+                };
+
+                if (NormalizeTitle(candidateName) == normQuery)
+                    return cand;
+                bestMatch ??= cand;
+            }
+            return bestMatch;
         }
         catch
         {
@@ -827,7 +907,7 @@ public sealed partial class SearchService
         else if (seriesExact) chosen = prefetched.Series;
         else chosen = episodic ? (prefetched.Series ?? prefetched.Movie) : (prefetched.Movie ?? prefetched.Series);
 
-        if (chosen == null) return null;
+        if (chosen == null || !IsAcceptableMediaMatch(chosen.Name, prefetched.Cleaned)) return null;
 
         var full = await FetchFullCinemetaAsync(chosen, ct).ConfigureAwait(false);
         if (full != null) return full;
@@ -914,14 +994,25 @@ public sealed partial class SearchService
         var hasDirectMagnet = !string.IsNullOrWhiteSpace(item.Magnet) &&
                               item.Magnet.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase);
         var trackerCount = CountMagnetTrackers(item.Magnet);
-        var tier = EvaluateSpeedTier(item.Seeds, item.Peers, trackerCount, hasDirectMagnet);
-
         item.TrackerCount = trackerCount;
-        item.SpeedTier = tier;
 
         var trackerLabel = hasDirectMagnet
             ? $"{trackerCount} tracker{(trackerCount == 1 ? "" : "s")}"
             : "trackers pending resolution";
+
+        if (item.HasUnknownSeeds && item.Seeds <= 0)
+        {
+            item.SpeedTier = trackerCount >= 5 ? TorrentSpeedTier.Moderate : TorrentSpeedTier.Slow;
+            item.SpeedBadgeText = "Seeds: N/A";
+            item.SpeedBadgeBackground = "#1E293B";
+            item.SpeedBadgeBorder = "#475569";
+            item.SpeedBadgeForeground = "#CBD5E1";
+            item.SpeedBadgeTooltip = $"{item.Provider} omits live seeder counts · {trackerLabel}";
+            return;
+        }
+
+        var tier = EvaluateSpeedTier(item.Seeds, item.Peers, trackerCount, hasDirectMagnet);
+        item.SpeedTier = tier;
 
         switch (tier)
         {
@@ -1026,6 +1117,10 @@ public sealed partial class SearchService
                     Items: items
                 );
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 pSw.Stop();
@@ -1034,18 +1129,18 @@ public sealed partial class SearchService
                     Items: new List<TorrentResult>()
                 );
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 pSw.Stop();
-                var timedOut = ex.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase) || ex is TaskCanceledException;
+                var (status, detail) = ClassifyProviderFailure(ex);
                 return (
                     Stat: new ProviderStat
                     {
                         Name = info.Name,
-                        Status = timedOut ? "timeout" : "error",
+                        Status = status,
                         Count = 0,
                         DurationMs = pSw.ElapsedMilliseconds,
-                        Error = timedOut ? "Timed out" : ex.Message
+                        Error = detail
                     },
                     Items: new List<TorrentResult>()
                 );
@@ -1054,6 +1149,7 @@ public sealed partial class SearchService
 
         var settled = await Task.WhenAll(providerTasks).ConfigureAwait(false);
         var prefetched = await mediaTask.ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
 
         var providerStats = settled.Select(s => s.Stat).ToList();
         var rawResults = settled.SelectMany(s => s.Items).ToList();
@@ -1072,6 +1168,34 @@ public sealed partial class SearchService
             Media = media,
             DurationMs = sw.ElapsedMilliseconds
         };
+    }
+
+    public static (string Status, string Detail) ClassifyProviderFailure(Exception ex)
+    {
+        if (ex is TaskCanceledException or OperationCanceledException or TimeoutException ||
+            ex.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase))
+        {
+            return ("timeout", "Timed out");
+        }
+
+        for (Exception? cur = ex; cur != null; cur = cur.InnerException)
+        {
+            if (cur is AuthenticationException ||
+                cur is SocketException { SocketErrorCode: SocketError.ConnectionReset or SocketError.ConnectionRefused } ||
+                cur.Message.Contains("SSL connection", StringComparison.OrdinalIgnoreCase) ||
+                cur.Message.Contains("forcibly closed", StringComparison.OrdinalIgnoreCase))
+            {
+                return ("error", "Blocked by network/ISP");
+            }
+        }
+
+        if (ex is HttpRequestException { StatusCode: { } code })
+        {
+            return ("error", $"HTTP {(int)code}");
+        }
+
+        return ("error", string.IsNullOrWhiteSpace(ex.Message) ? "Unavailable" : ex.Message);
     }
 
     public async Task<string> ResolveMagnetLinkAsync(string descUrl, string title = "", CancellationToken ct = default)

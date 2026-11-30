@@ -28,7 +28,7 @@ public partial class MainWindow : Window
     private readonly SystemTrayService _trayService;
     private readonly AppSettings _settings;
 
-    private readonly Stack<(string Query, SearchResponse? Data)> _history = new();
+    private readonly SearchNavigationHistory _history = new();
     private readonly Dictionary<string, SearchResponse> _searchCache = new(StringComparer.OrdinalIgnoreCase);
 
     private SearchResponse? _currentSearchData;
@@ -275,10 +275,11 @@ public partial class MainWindow : Window
         if (_history.Count > 0)
         {
             var prev = _history.Pop();
-            SearchInputBox.Text = prev.Query;
+            SearchInputBox.Text = prev.Data?.Query ?? prev.Query;
             _currentSearchData = prev.Data;
             _currentResults = prev.Data?.Results ?? new List<TorrentResult>();
             _currentPage = 1;
+            _pageSize = ComputeDynamicPageSize();
             HideAlert();
             RenderSearchResults();
             UpdateBackVisibility();
@@ -332,7 +333,8 @@ public partial class MainWindow : Window
 
         SwitchToTab(false);
         HideAlert();
-        _history.Push((query, _currentSearchData));
+        _history.RecordNavigation(query, _currentSearchData);
+        SearchInputBox.Text = query;
 
         if (_searchCache.TryGetValue(query, out var cached))
         {
@@ -695,7 +697,7 @@ public partial class MainWindow : Window
         var handle = await _torrentEngine.StartStreamAsync(
             magnetUri,
             title,
-            files => PromptSelectMediaFileAsync(title, files),
+            files => PromptSelectMediaFileAsync(title, files, ct),
             preferredFileIndex,
             ct);
 
@@ -724,14 +726,39 @@ public partial class MainWindow : Window
     private async Task SwitchStreamTrackAsync(MediaFileOption targetFile)
     {
         if (_currentStream == null) return;
-        var magnet = _currentStream.Manager.MagnetLink.ToV1String();
+        var magnet = string.IsNullOrWhiteSpace(_currentStream.MagnetUri)
+            ? TorrentEngineService.BuildEnrichedMagnetUri(_currentStream.Manager)
+            : _currentStream.MagnetUri;
         var title = _currentStream.Title;
         await StartStreamInBuiltInPlayerAsync(magnet, title, preferredFileIndex: targetFile.FileIndex);
     }
 
-    private Task<MediaFileOption?> PromptSelectMediaFileAsync(string title, IReadOnlyList<MediaFileOption> options)
+    private Task<MediaFileOption?> PromptSelectMediaFileAsync(
+        string title,
+        IReadOnlyList<MediaFileOption> options,
+        CancellationToken ct)
     {
-        var picker = new FilePickerWindow(title, options) { Owner = this };
+        if (ct.IsCancellationRequested)
+            return Task.FromResult<MediaFileOption?>(null);
+
+        var picker = new FilePickerWindow(title, options);
+        Window? owner = _playerWindow is { IsVisible: true } pw ? pw : (IsVisible ? this : null);
+        if (owner != null)
+            picker.Owner = owner;
+
+        using var reg = ct.Register(() => Dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                if (picker.IsVisible)
+                    picker.DialogResult = false;
+            }
+            catch
+            {
+                try { picker.Close(); } catch { }
+            }
+        }));
+
         var ok = picker.ShowDialog();
         return Task.FromResult(ok == true ? picker.SelectedFile : null);
     }
@@ -746,10 +773,15 @@ public partial class MainWindow : Window
 
     private async Task OnPlayerWindowClosedAsync(PlayerWindow closedWindow)
     {
+        var shouldStopStream = false;
         if (ReferenceEquals(_playerWindow, closedWindow))
+        {
             _playerWindow = null;
+            shouldStopStream = !closedWindow.HasStoppedStreamOnClose;
+        }
 
-        await StopStreamForPlayerCloseAsync();
+        if (shouldStopStream)
+            await StopStreamForPlayerCloseAsync();
 
         if (_closedToTrayForPlayer && !_isShuttingDown)
         {
@@ -759,13 +791,14 @@ public partial class MainWindow : Window
 
     private async Task ClosePlayerWindowAsync()
     {
-        await StopStreamForPlayerCloseAsync();
         var pw = _playerWindow;
         _playerWindow = null;
         if (pw != null)
         {
             await pw.CloseAndWaitAsync();
+            return;
         }
+        await StopStreamForPlayerCloseAsync();
     }
 
     // ─── Downloads Tab Actions ───────────────────────────────────────────────
@@ -915,24 +948,36 @@ public partial class MainWindow : Window
 
     private async Task HandleExternalMagnetAsync(string magnetUri)
     {
-        SwitchToTab(true);
-        var choice = MessageBox.Show(
-            "Open incoming magnet link in MyTorrent:\n\nYes = Download to your folder\nNo = Stream directly in Video Player\nCancel = Paste only",
-            "Incoming Magnet Link",
-            MessageBoxButton.YesNoCancel,
-            MessageBoxImage.Question);
+        try
+        {
+            SwitchToTab(true);
+            var choice = MessageBox.Show(
+                "Open incoming magnet link in MyTorrent:\n\nYes = Download to your folder\nNo = Stream directly in Video Player\nCancel = Paste only",
+                "Incoming Magnet Link",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Question);
 
-        if (choice == MessageBoxResult.Yes)
-        {
-            await _torrentEngine.StartDownloadAsync(magnetUri, null, _settings.DownloadDirectory);
+            if (choice == MessageBoxResult.Yes)
+            {
+                await _torrentEngine.StartDownloadAsync(magnetUri, null, _settings.DownloadDirectory);
+            }
+            else if (choice == MessageBoxResult.No)
+            {
+                await StartStreamInBuiltInPlayerAsync(magnetUri, "Magnet Stream");
+            }
+            else
+            {
+                DirectMagnetBox.Text = magnetUri;
+            }
         }
-        else if (choice == MessageBoxResult.No)
+        catch (OperationCanceledException)
         {
-            await StartStreamInBuiltInPlayerAsync(magnetUri, "Magnet Stream");
+            await ClosePlayerWindowAsync();
         }
-        else
+        catch (Exception ex)
         {
-            DirectMagnetBox.Text = magnetUri;
+            await ClosePlayerWindowAsync();
+            ShowAlert($"Could not open incoming magnet link: {ex.Message}");
         }
     }
 

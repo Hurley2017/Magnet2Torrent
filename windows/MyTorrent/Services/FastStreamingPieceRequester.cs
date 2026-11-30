@@ -169,25 +169,6 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
             var desired = Math.Clamp(peer.PreferredRequestAmount(_data.PieceLength), 2, 32);
             PickFromRanges(peer, filtered, otherPeers, desired);
 
-            // Prevent a single slow peer from stalling the urgent playback piece
-            if (peer.CanRequestMorePieces && filtered[_cursorPiece])
-            {
-                var dupCap = 0;
-                while (dupCap < 3 &&
-                       peer.CanRequestMorePieces &&
-                       _picker.ContinueAnyExistingRequest(peer, filtered, _cursorPiece, _cursorPiece, maxDuplicateRequests: 3, out var dupSeg))
-                {
-                    _enqueuer.EnqueueRequest(peer, dupSeg);
-                    dupCap++;
-                }
-            }
-
-            if (peer.CanRequestMorePieces && _tailProbePiece >= _fileStartPiece && _tailProbePiece <= _fileEndPiece && filtered[_tailProbePiece])
-            {
-                if (_picker.ContinueAnyExistingRequest(peer, filtered, _tailProbePiece, _tailProbePiece, maxDuplicateRequests: 2, out var tailDup))
-                    _enqueuer.EnqueueRequest(peer, tailDup);
-            }
-
             // Standard endgame duplicate finish when few pieces remain
             if (peer.CanRequestMorePieces && (InEndgameMode || filtered.TrueCount <= 4))
             {
@@ -208,8 +189,12 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
         var totalPicked = 0;
         var span = _pickBuffer.AsSpan(0, desiredCount);
 
-        // 1. Immediate blocking piece
+        // 1. Immediate blocking piece (plus duplicate-race before wandering to later pieces)
         totalPicked += PickRange(peer, filtered, otherPeers, _cursorPiece, _cursorPiece, span, ref desiredCount);
+        if (desiredCount > 0 && peer.CanRequestMorePieces && filtered[_cursorPiece])
+        {
+            totalPicked += EnqueueDuplicateRequests(peer, filtered, _cursorPiece, maxDuplicates: 3, maxCount: 3, ref desiredCount);
+        }
         if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
 
         // 2. Tail probe piece (e.g. MP4 moov / MKV cues)
@@ -217,6 +202,10 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
         {
             var tailStart = Math.Max(_fileStartPiece, _tailProbePiece - 1);
             totalPicked += PickRange(peer, filtered, otherPeers, tailStart, _tailProbePiece, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
+            if (desiredCount > 0 && peer.CanRequestMorePieces && filtered[_tailProbePiece])
+            {
+                totalPicked += EnqueueDuplicateRequests(peer, filtered, _tailProbePiece, maxDuplicates: 2, maxCount: 1, ref desiredCount);
+            }
             if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
         }
 
@@ -238,14 +227,32 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
             if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
         }
 
-        // 5. Remaining pieces in the file and any companion files (subtitles with High priority)
-        totalPicked += PickRange(peer, filtered, otherPeers, _fileStartPiece, _fileEndPiece, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
-        if (desiredCount > 0 && peer.CanRequestMorePieces && _data != null)
+        // 5. Remaining pieces in the file and any companion files (once urgent _cursorPiece finishes or this peer lacks it)
+        if (!filtered[_cursorPiece])
         {
-            totalPicked += PickRange(peer, filtered, otherPeers, 0, _data.PieceCount - 1, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
+            totalPicked += PickRange(peer, filtered, otherPeers, _fileStartPiece, _fileEndPiece, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
+            if (desiredCount > 0 && peer.CanRequestMorePieces && _data != null)
+            {
+                totalPicked += PickRange(peer, filtered, otherPeers, 0, _data.PieceCount - 1, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
+            }
         }
 
         return totalPicked;
+    }
+
+    private int EnqueueDuplicateRequests(IRequester peer, ReadOnlyBitField filtered, int pieceIndex, int maxDuplicates, int maxCount, ref int remaining)
+    {
+        var count = 0;
+        var cap = Math.Min(maxCount, remaining);
+        while (count < cap &&
+               peer.CanRequestMorePieces &&
+               _picker.ContinueAnyExistingRequest(peer, filtered, pieceIndex, pieceIndex, maxDuplicateRequests: maxDuplicates, out var dupSeg))
+        {
+            _enqueuer!.EnqueueRequest(peer, dupSeg);
+            count++;
+            remaining--;
+        }
+        return count;
     }
 
     private int PickRange(

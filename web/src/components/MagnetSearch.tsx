@@ -12,9 +12,9 @@ import { AdvisoryBanner } from './AdvisoryBanner';
 
 const TERMS_STORAGE_KEY = 'mytorrent_terms_accepted_v1';
 const WINDOWS_SETUP_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/download/v2.0.0/MyTorrent-Setup-2.0.0.exe';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/download/v3.0.0/MyTorrent-Setup-3.0.0.exe';
 const WINDOWS_RELEASE_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/tag/v2.0.0';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/tag/v3.0.0';
 const CLI_INSTALL_COMMAND =
   'irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex';
 
@@ -655,7 +655,7 @@ export function MagnetSearch() {
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 text-xs">
               <span className="shrink-0 bg-red-700 px-2 py-0.5 font-mono text-[10px] font-bold tracking-widest text-white uppercase">
-                WINDOWS v2.0
+                WINDOWS v3.0
               </span>
               <span className="text-zinc-200">
                 Get the native <strong className="font-semibold text-white">MyTorrent</strong> app with{' '}
@@ -723,7 +723,7 @@ export function MagnetSearch() {
                   rel="noopener noreferrer"
                   className="text-red-400 underline underline-offset-4 hover:text-red-300"
                 >
-                  Release Notes (v2.0.0)
+                  Release Notes (v3.0.0)
                 </a>
               </div>
             </div>

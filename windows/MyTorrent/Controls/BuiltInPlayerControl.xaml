@@ -189,11 +189,11 @@
                                         SmallChange="5" LargeChange="15"
                                         ValueChanged="VolumeSlider_ValueChanged" VerticalAlignment="Center" Margin="0,0,10,0" />
 
-                                <ComboBox x:Name="AudioTrackBox" Width="118" Style="{StaticResource DarkComboBoxStyle}"
+                                <ComboBox x:Name="AudioTrackBox" Width="118" Focusable="False" Style="{StaticResource DarkComboBoxStyle}"
                                           SelectionChanged="AudioTrackBox_SelectionChanged" DropDownClosed="TrackBox_DropDownClosed" DisplayMemberPath="Name"
                                           ToolTip="Audio Track (B)" Margin="0,0,8,0" />
 
-                                <ComboBox x:Name="SubtitleBox" Width="118" Style="{StaticResource DarkComboBoxStyle}"
+                                <ComboBox x:Name="SubtitleBox" Width="118" Focusable="False" Style="{StaticResource DarkComboBoxStyle}"
                                           SelectionChanged="SubtitleBox_SelectionChanged" DropDownClosed="TrackBox_DropDownClosed" DisplayMemberPath="Name"
                                           ToolTip="Subtitle Track (V)" Margin="0,0,4,0" />
                                 <Button Content="+" Focusable="False" Style="{StaticResource SecondaryButtonStyle}" Padding="8,5"
