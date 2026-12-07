@@ -1,7 +1,7 @@
-# MyTorrent Cross-Platform Desktop — What's New Since `v3.0.0`
+# MyTorrent v4.0.0 — Cross-Platform Desktop Migration Summary
 
 **Baseline:** `main` (`v3.0.0`, commit `330f1db` — Windows-only WPF client + Next.js web portal)  
-**Branch:** `feat/cross-platform-avalonia-desktop`  
+**Target Version:** `v4.0.0` (`feat/cross-platform-avalonia-desktop`)  
 **Target Runtime:** `.NET 10` (`net10.0`), `Avalonia 12.2.1`, `ShadUI 0.2.4`, `libmpv`, `MonoTorrent 3.0.2`, `AngleSharp 1.11.1`, `Next.js 15.5`
 
 > Legacy `windows/` (WPF `v3.0.0`) is kept completely untouched on `main` as a safe fallback while the new cross-platform desktop app lives cleanly under `desktop/`.

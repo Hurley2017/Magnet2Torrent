@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 3.1.0)'
+        description: 'Release version (e.g. 4.0.0)'
         required: false
-        default: '3.1.0'
+        default: '4.0.0'
 
 permissions:
   contents: write
@@ -54,7 +54,7 @@ jobs:
         run: |
           $v = "${{ github.ref_name }}".TrimStart('v')
           if (-not $v -or $v -eq "main") { $v = "${{ github.event.inputs.version }}" }
-          if (-not $v) { $v = "3.1.0" }
+          if (-not $v) { $v = "4.0.0" }
           echo "version=$v" >> $env:GITHUB_OUTPUT
       - name: Fetch Windows libmpv-2.dll
         shell: pwsh
@@ -90,7 +90,7 @@ jobs:
         run: |
           V="${GITHUB_REF_NAME#v}"
           if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
-          if [ -z "$V" ]; then V="3.1.0"; fi
+          if [ -z "$V" ]; then V="4.0.0"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
       - name: Fetch macOS libmpv (${{ matrix.rid }})
         run: ./desktop/scripts/fetch-libmpv.sh ${{ matrix.rid }}
@@ -107,7 +107,7 @@ jobs:
           mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" dist
           cp -R "$PUB_DIR/"* "$APP_DIR/Contents/MacOS/"
           chmod +x "$APP_DIR/Contents/MacOS/MyTorrent"
-          sed "s/<string>3.1.0<\/string>/<string>${VER}<\/string>/g" desktop/packaging/macos/Info.plist > "$APP_DIR/Contents/Info.plist"
+          sed "s/<string>4.0.0<\/string>/<string>${VER}<\/string>/g" desktop/packaging/macos/Info.plist > "$APP_DIR/Contents/Info.plist"
           cp desktop/MyTorrent.Desktop/Assets/icon.png "$APP_DIR/Contents/Resources/icon.png"
           hdiutil create -volname "MyTorrent ${VER}" -srcfolder "$APP_DIR" -ov -format UDZO "dist/MyTorrent-${VER}-${{ matrix.rid }}.dmg"
       - uses: actions/upload-artifact@v4
@@ -129,7 +129,7 @@ jobs:
         run: |
           V="${GITHUB_REF_NAME#v}"
           if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
-          if [ -z "$V" ]; then V="3.1.0"; fi
+          if [ -z "$V" ]; then V="4.0.0"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
       - name: Publish self-contained linux-x64
         run: |

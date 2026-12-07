@@ -14,13 +14,13 @@ const TERMS_STORAGE_KEY = 'mytorrent_terms_accepted_v1';
 const DESKTOP_RELEASES_URL =
   'https://github.com/Hurley2017/Magnet2Torrent/releases/latest';
 const WINDOWS_SETUP_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-Setup-3.1.0-win-x64.exe';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-Setup-4.0.0-win-x64.exe';
 const MACOS_ARM64_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-3.1.0-osx-arm64.dmg';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-4.0.0-osx-arm64.dmg';
 const MACOS_X64_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-3.1.0-osx-x64.dmg';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-4.0.0-osx-x64.dmg';
 const LINUX_X64_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-3.1.0-linux-x64.AppImage';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-4.0.0-linux-x64.AppImage';
 const CLI_INSTALL_COMMAND =
   'irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex';
 
