@@ -20,7 +20,7 @@ A fast, lightweight **cross-platform desktop BitTorrent search, zero-copy GPU vi
 
 ---
 
-## 🖥️ Cross-Platform Desktop Application (`desktop/` — `v4.0.0`)
+## 🖥️ Desktop Application (`desktop/`)
 
 Built with **.NET 10**, **Avalonia 12 + ShadUI**, **MonoTorrent**, and GPU-composited **`libmpv`** (`desktop/MyTorrent.Desktop.sln`), shipping self-contained builds for **macOS (Apple Silicon & Intel)**, **Windows x64**, and **Linux x64**:
 
@@ -38,9 +38,9 @@ Built with **.NET 10**, **Avalonia 12 + ShadUI**, **MonoTorrent**, and GPU-compo
   - Live per-download ETA, aggregate speeds, runtime bandwidth/connection limits, **Stream Now** for playable downloads, and explicit delete confirmation (*Remove & Delete Files* vs *Keep Files*).
   - Native macOS menu bar active downloads + Dock badge + Finder reveal, Windows Taskbar progress (`ITaskbarList3`) + Mica backdrop, and Linux `xdg-open` + AppImage support.
 
-### Download & Install (`v4.0.0`)
+### Download & Install
 
-Download the installer/package for your OS from [GitHub Releases](https://github.com/Hurley2017/Magnet2Torrent/releases):
+Download the installer or package for your OS from [GitHub Releases](https://github.com/Hurley2017/Magnet2Torrent/releases):
 - **macOS (Apple Silicon)**: `MyTorrent-4.0.0-osx-arm64.dmg`
 - **macOS (Intel)**: `MyTorrent-4.0.0-osx-x64.dmg`
 - **Windows (x64)**: `MyTorrent-Setup-4.0.0-win-x64.exe`
@@ -67,7 +67,11 @@ dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj -c Release -r 
 dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj -c Release -r linux-x64 --self-contained true
 ```
 
-> **Note:** The legacy Windows-only WPF application (`v3.0.0`) remains untouched under `windows/` for reference. For a complete list of changes since `v3.0.0`, see [docs/CROSS_PLATFORM_MIGRATION_SUMMARY.md](docs/CROSS_PLATFORM_MIGRATION_SUMMARY.md).
+### Repository Structure
+
+- `desktop/` — Cross-platform desktop app (`MyTorrent.Core`, `MyTorrent.UI`, `MyTorrent.Desktop`, `MyTorrent.Tests`), packaging assets, and `libmpv` setup scripts.
+- `web/` — Next.js web search portal and shared declarative `web/public/providers.json` catalog.
+- `windows/` — Legacy Windows WPF client (archived).
 
 ---
 
