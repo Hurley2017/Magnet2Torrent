@@ -20,7 +20,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -74,9 +74,8 @@ jobs:
           path: dist/MyTorrent-Setup-*-win-x64.exe
 
   package-macos:
-    name: Build macOS (osx-arm64 & osx-x64)
-    needs: test
-    runs-on: macos-latest
+    name: Test & Build macOS (osx-arm64 & osx-x64)
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -89,6 +88,10 @@ jobs:
           if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
           if [ -z "$V" ]; then V="4.1.0"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Fetch native libmpv runtime (macOS host) & run xUnit tests
+        run: |
+          ./desktop/scripts/fetch-libmpv.sh
+          dotnet test desktop/MyTorrent.Desktop.sln -c Release
       - name: Fetch, publish & package macOS .dmg (osx-arm64 & osx-x64)
         run: |
           VER="${{ steps.ver.outputs.version }}"
