@@ -255,6 +255,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [package-windows, package-macos, package-linux, package-snap]
     runs-on: ubuntu-latest
+    env:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -274,13 +276,11 @@ jobs:
           generate_release_notes: true
           files: release-artifacts/*
       - name: Publish Snap to Snap Store (if configured)
-        if: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+        if: env.SNAPCRAFT_STORE_CREDENTIALS != ''
         uses: snapcore/action-publish@v1
         with:
           snap: release-artifacts/MyTorrent-linux-x64.snap
           release: stable
-        env:
-          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
       - uses: actions/checkout@v4
         with:
           ref: main
