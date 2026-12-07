@@ -49,6 +49,7 @@ public sealed class TorrentResult : INotifyPropertyChanged
     private bool _isExactMatch;
     private bool _isLikelyStreamable = true;
     private string _rankText = "01";
+    private bool _isCopied;
 
     public string Id { get; init; } = string.Empty;
     public string Title { get; init; } = string.Empty;
@@ -99,6 +100,24 @@ public sealed class TorrentResult : INotifyPropertyChanged
         get => _rankText;
         set { if (_rankText != value) { _rankText = value; OnPropertyChanged(); } }
     }
+
+    public bool IsCopied
+    {
+        get => _isCopied;
+        set
+        {
+            if (_isCopied != value)
+            {
+                _isCopied = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CopyIconKind));
+                OnPropertyChanged(nameof(CopyTooltip));
+            }
+        }
+    }
+
+    public string CopyIconKind => IsCopied ? "check" : "copy";
+    public string CopyTooltip => IsCopied ? "Copied magnet URI!" : "Copy magnet:? URI";
 
     public string MetaLine => string.IsNullOrWhiteSpace(Time)
         ? $"{Provider}"
@@ -271,6 +290,14 @@ public sealed class DownloadItemViewModel : INotifyPropertyChanged
     private bool _isPaused;
     private bool _isComplete;
     private bool _canPlay;
+    private bool _isError;
+    private bool _isFilesExpanded;
+    private bool _isCopied;
+    private string _activeDetailTab = "Files";
+    private string _peerMapSummary = "Connecting to swarm…";
+    private double _seederRatioPct;
+    private int _connectedPeerCount;
+    private int _trackerCount;
     private long _downloadRateBytes;
     private long _uploadRateBytes;
     private long _totalBytes;
@@ -280,6 +307,9 @@ public sealed class DownloadItemViewModel : INotifyPropertyChanged
     public required string MagnetUri { get; init; }
     public string? TorrentFilePath { get; set; }
     public required string SaveDirectory { get; set; }
+    public System.Collections.ObjectModel.ObservableCollection<DownloadFileItem> Files { get; } = new();
+    public System.Collections.ObjectModel.ObservableCollection<DownloadPeerItem> Peers { get; } = new();
+    public System.Collections.ObjectModel.ObservableCollection<DownloadTrackerItem> Trackers { get; } = new();
 
     public string Name
     {
@@ -290,7 +320,117 @@ public sealed class DownloadItemViewModel : INotifyPropertyChanged
     public string StateText
     {
         get => _stateText;
-        set { if (_stateText != value) { _stateText = value; OnPropertyChanged(); OnPropertyChanged(nameof(TogglePauseText)); } }
+        set
+        {
+            if (_stateText != value)
+            {
+                _stateText = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(TogglePauseText));
+                NotifyStateToneChanged();
+            }
+        }
+    }
+
+    public bool IsError
+    {
+        get => _isError;
+        set
+        {
+            if (_isError != value)
+            {
+                _isError = value;
+                OnPropertyChanged();
+                NotifyStateToneChanged();
+            }
+        }
+    }
+
+    public bool IsFilesExpanded
+    {
+        get => _isFilesExpanded;
+        set { if (_isFilesExpanded != value) { _isFilesExpanded = value; OnPropertyChanged(); } }
+    }
+
+    public bool IsCopied
+    {
+        get => _isCopied;
+        set
+        {
+            if (_isCopied != value)
+            {
+                _isCopied = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CopyIconKind));
+                OnPropertyChanged(nameof(CopyTooltip));
+            }
+        }
+    }
+
+    public string CopyIconKind => IsCopied ? "check" : "copy";
+    public string CopyTooltip => IsCopied ? "Copied magnet URI!" : "Copy magnet:? URI";
+
+    public string ActiveDetailTab
+    {
+        get => _activeDetailTab;
+        set
+        {
+            if (_activeDetailTab != value)
+            {
+                _activeDetailTab = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsFilesTabActive));
+                OnPropertyChanged(nameof(IsPeersTabActive));
+                OnPropertyChanged(nameof(IsTrackersTabActive));
+            }
+        }
+    }
+
+    public bool IsFilesTabActive => ActiveDetailTab == "Files";
+    public bool IsPeersTabActive => ActiveDetailTab == "Peers";
+    public bool IsTrackersTabActive => ActiveDetailTab == "Trackers";
+
+    public string PeerMapSummary
+    {
+        get => _peerMapSummary;
+        set { if (_peerMapSummary != value) { _peerMapSummary = value; OnPropertyChanged(); } }
+    }
+
+    public double SeederRatioPct
+    {
+        get => _seederRatioPct;
+        set { if (Math.Abs(_seederRatioPct - value) > 0.1) { _seederRatioPct = value; OnPropertyChanged(); } }
+    }
+
+    public int ConnectedPeerCount
+    {
+        get => _connectedPeerCount;
+        set { if (_connectedPeerCount != value) { _connectedPeerCount = value; OnPropertyChanged(); OnPropertyChanged(nameof(PeersTabLabel)); } }
+    }
+
+    public int TrackerCount
+    {
+        get => _trackerCount;
+        set { if (_trackerCount != value) { _trackerCount = value; OnPropertyChanged(); OnPropertyChanged(nameof(TrackersTabLabel)); } }
+    }
+
+    public string FilesTabLabel => Files.Count > 0 ? $"Files ({Files.Count})" : "Files";
+    public string PeersTabLabel => ConnectedPeerCount > 0 ? $"Peer Map ({ConnectedPeerCount})" : "Peer Map";
+    public string TrackersTabLabel => TrackerCount > 0 ? $"Trackers ({TrackerCount})" : "Trackers";
+
+    public void NotifyFilesCountChanged() => OnPropertyChanged(nameof(FilesTabLabel));
+
+    public bool IsErrorState => IsError;
+    public bool IsCompletedState => !IsError && IsComplete;
+    public bool IsPausedState => !IsError && !IsComplete && IsPaused;
+    public bool IsDownloadingState => !IsError && !IsComplete && !IsPaused;
+
+    private void NotifyStateToneChanged()
+    {
+        OnPropertyChanged(nameof(IsErrorState));
+        OnPropertyChanged(nameof(IsCompletedState));
+        OnPropertyChanged(nameof(IsPausedState));
+        OnPropertyChanged(nameof(IsDownloadingState));
     }
 
     public double ProgressPct
@@ -336,6 +476,7 @@ public sealed class DownloadItemViewModel : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TogglePauseText));
                 OnPropertyChanged(nameof(TogglePauseIconKind));
+                NotifyStateToneChanged();
             }
         }
     }
@@ -343,7 +484,15 @@ public sealed class DownloadItemViewModel : INotifyPropertyChanged
     public bool IsComplete
     {
         get => _isComplete;
-        set { if (_isComplete != value) { _isComplete = value; OnPropertyChanged(); } }
+        set
+        {
+            if (_isComplete != value)
+            {
+                _isComplete = value;
+                OnPropertyChanged();
+                NotifyStateToneChanged();
+            }
+        }
     }
 
     public bool CanPlay
@@ -384,3 +533,59 @@ public sealed class DownloadItemViewModel : INotifyPropertyChanged
     private void OnPropertyChanged([CallerMemberName] string? prop = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(prop));
 }
+
+public sealed class DownloadFileItem : INotifyPropertyChanged
+{
+    private bool _isIncluded = true;
+    private double _progressPct;
+
+    public required string DownloadId { get; init; }
+    public int FileIndex { get; init; }
+    public string RelativePath { get; init; } = string.Empty;
+    public string SizeFormatted { get; init; } = string.Empty;
+
+    public double ProgressPct
+    {
+        get => _progressPct;
+        set
+        {
+            if (Math.Abs(_progressPct - value) > 0.1)
+            {
+                _progressPct = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ProgressLabel));
+            }
+        }
+    }
+
+    public string ProgressLabel => $"{ProgressPct:0.0}%";
+
+    public bool IsIncluded
+    {
+        get => _isIncluded;
+        set { if (_isIncluded != value) { _isIncluded = value; OnPropertyChanged(); } }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? prop = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(prop));
+}
+
+public sealed record DownloadPeerItem(
+    string Endpoint,
+    string Client,
+    string Role,
+    bool IsSeeder,
+    string ProgressLabel,
+    string DownloadRateText,
+    string UploadRateText,
+    string Direction);
+
+public sealed record DownloadTrackerItem(
+    string Url,
+    string Status,
+    bool IsWorking,
+    bool IsError,
+    string LastAnnounceText,
+    string Message);

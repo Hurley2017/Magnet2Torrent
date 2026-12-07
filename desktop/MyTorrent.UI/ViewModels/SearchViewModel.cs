@@ -44,12 +44,19 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty] private bool _canGoBack;
     [ObservableProperty] private string _statusSummary = string.Empty;
     [ObservableProperty] private bool _isProviderStripExpanded;
+    [ObservableProperty] private string _sourceStatusLabel = "Source Status";
+    [ObservableProperty] private bool _hasProviderWarnings;
     [ObservableProperty] private string _selectedSort = "Best Match";
     [ObservableProperty] private bool _filterExactOnly;
     [ObservableProperty] private bool _filterHighDefOnly;
     [ObservableProperty] private string _selectedProviderFilter = "All";
+    [ObservableProperty] private string _resultFilterText = string.Empty;
+    [ObservableProperty] private bool _showAllResults;
+    [ObservableProperty] private int _totalFilteredCount;
     [ObservableProperty] private MediaMetadata? _mediaDossier;
     [ObservableProperty] private Bitmap? _posterBitmap;
+    [ObservableProperty] private bool _isDossierSynopsisExpanded;
+    [ObservableProperty] private bool _isDossierCollapsed;
 
     [ObservableProperty] private ObservableCollection<TorrentResult> _filteredResults = new();
     public ObservableCollection<string> RecentSearches { get; } = new();
@@ -65,12 +72,26 @@ public sealed partial class SearchViewModel : ObservableObject
         "Speed"
     ];
 
+    public bool HasQuery => !string.IsNullOrWhiteSpace(Query);
     public bool ShowHomeState => !HasSearched && !IsSearching;
     public bool ShowSearchingPlaceholder => IsSearching && FilteredResults.Count == 0;
     public bool ShowEmptyResultsState => HasSearched && !IsSearching && FilteredResults.Count == 0;
     public bool ShowResultsList => !ShowHomeState && !ShowSearchingPlaceholder && !ShowEmptyResultsState;
     public bool HasMediaDossier => MediaDossier != null;
+    public bool ShowExpandedDossier => HasMediaDossier && !IsDossierCollapsed;
+    public bool ShowCollapsedDossierBar => HasMediaDossier && IsDossierCollapsed;
+    public bool HasPosterBitmap => PosterBitmap != null;
+    public int DossierSynopsisMaxLines => IsDossierSynopsisExpanded ? 24 : 2;
+    public string DossierSynopsisToggleText => IsDossierSynopsisExpanded ? "Show less" : "Show more";
     public bool HasRecentSearches => RecentSearches.Count > 0;
+    public bool HasActiveFilters =>
+        FilterExactOnly ||
+        FilterHighDefOnly ||
+        !string.IsNullOrWhiteSpace(ResultFilterText) ||
+        !string.Equals(SelectedProviderFilter, "All", StringComparison.OrdinalIgnoreCase);
+    public bool CanExpandResults => !ShowAllResults && TotalFilteredCount > 100;
+    public string ExpandResultsLabel => $"Show all {TotalFilteredCount} results (currently showing top 100)";
+    public bool CanRefreshSearch => HasSearched && !IsSearching && !string.IsNullOrWhiteSpace(Query);
 
     public SearchViewModel(
         SearchService searchService,
@@ -99,6 +120,11 @@ public sealed partial class SearchViewModel : ObservableObject
             RecentSearches.Add(s);
     }
 
+    partial void OnQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasQuery));
+        OnPropertyChanged(nameof(CanRefreshSearch));
+    }
     partial void OnHasSearchedChanged(bool value) => NotifyVisibilityStates();
     partial void OnIsSearchingChanged(bool value) => NotifyVisibilityStates();
 
@@ -108,17 +134,36 @@ public sealed partial class SearchViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowSearchingPlaceholder));
         OnPropertyChanged(nameof(ShowEmptyResultsState));
         OnPropertyChanged(nameof(ShowResultsList));
+        OnPropertyChanged(nameof(CanRefreshSearch));
     }
 
     partial void OnMediaDossierChanged(MediaMetadata? value)
     {
+        IsDossierSynopsisExpanded = false;
+        IsDossierCollapsed = false;
         OnPropertyChanged(nameof(HasMediaDossier));
+        OnPropertyChanged(nameof(ShowExpandedDossier));
+        OnPropertyChanged(nameof(ShowCollapsedDossierBar));
         _ = LoadPosterAsync(value?.Poster);
+    }
+
+    partial void OnPosterBitmapChanged(Bitmap? value) => OnPropertyChanged(nameof(HasPosterBitmap));
+    partial void OnIsDossierSynopsisExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(DossierSynopsisMaxLines));
+        OnPropertyChanged(nameof(DossierSynopsisToggleText));
+    }
+    partial void OnIsDossierCollapsedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowExpandedDossier));
+        OnPropertyChanged(nameof(ShowCollapsedDossierBar));
     }
 
     partial void OnSelectedSortChanged(string value) => ApplyFiltersAndSort();
     partial void OnFilterExactOnlyChanged(bool value) => ApplyFiltersAndSort();
     partial void OnFilterHighDefOnlyChanged(bool value) => ApplyFiltersAndSort();
+    partial void OnResultFilterTextChanged(string value) => ApplyFiltersAndSort();
+    partial void OnShowAllResultsChanged(bool value) => ApplyFiltersAndSort();
     partial void OnSelectedProviderFilterChanged(string value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -133,6 +178,30 @@ public sealed partial class SearchViewModel : ObservableObject
     private async Task SearchAsync()
     {
         await ExecuteSearchAsync(Query, recordHistory: true);
+    }
+
+    [RelayCommand]
+    private void CancelSearch()
+    {
+        if (!IsSearching) return;
+        _currentSearchFinalized = true;
+        _searchCts?.Cancel();
+        IsSearching = false;
+        StatusSummary = $"Search stopped · {_allRawResults.Count} hits kept";
+        NotifyVisibilityStates();
+    }
+
+    [RelayCommand]
+    private async Task RefreshSearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Query)) return;
+        await ExecuteSearchAsync(Query, recordHistory: false, bypassCache: true);
+    }
+
+    [RelayCommand]
+    private void ClearQuery()
+    {
+        Query = string.Empty;
     }
 
     [RelayCommand]
@@ -194,6 +263,40 @@ public sealed partial class SearchViewModel : ObservableObject
     private void ToggleHdFilter() => FilterHighDefOnly = !FilterHighDefOnly;
 
     [RelayCommand]
+    private void ResetFilters()
+    {
+        FilterExactOnly = false;
+        FilterHighDefOnly = false;
+        ResultFilterText = string.Empty;
+        SelectedProviderFilter = "All";
+    }
+
+    [RelayCommand]
+    private void ExpandResults() => ShowAllResults = true;
+
+    [RelayCommand]
+    private void ToggleDossierSynopsis() => IsDossierSynopsisExpanded = !IsDossierSynopsisExpanded;
+
+    [RelayCommand]
+    private void ToggleDossierCollapsed() => IsDossierCollapsed = !IsDossierCollapsed;
+
+    [RelayCommand]
+    private void SelectProviderStat(ProviderStat? stat)
+    {
+        if (stat == null || string.IsNullOrWhiteSpace(stat.Name)) return;
+        if (string.Equals(SelectedProviderFilter, stat.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            SelectedProviderFilter = "All";
+        }
+        else
+        {
+            if (!AvailableProviderFilters.Contains(stat.Name))
+                AvailableProviderFilters.Add(stat.Name);
+            SelectedProviderFilter = stat.Name;
+        }
+    }
+
+    [RelayCommand]
     private async Task StreamResultAsync(TorrentResult? result)
     {
         if (result == null) return;
@@ -228,7 +331,13 @@ public sealed partial class SearchViewModel : ObservableObject
             }
 
             await _platformHost.CopyToClipboardAsync(magnet);
+            result.IsCopied = true;
             _showToastInfo("Copied Magnet", $"Copied magnet URI for {result.Title}");
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(1800);
+                Dispatcher.UIThread.Post(() => result.IsCopied = false);
+            });
         }
         catch (Exception ex)
         {
@@ -251,7 +360,7 @@ public sealed partial class SearchViewModel : ObservableObject
         OnPropertyChanged(nameof(HasRecentSearches));
     }
 
-    public async Task ExecuteSearchAsync(string rawQuery, bool recordHistory)
+    public async Task ExecuteSearchAsync(string rawQuery, bool recordHistory, bool bypassCache = false)
     {
         var trimmed = (rawQuery ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(trimmed)) return;
@@ -274,8 +383,8 @@ public sealed partial class SearchViewModel : ObservableObject
         IsSearching = true;
         HasSearched = true;
         MediaDossier = null;
-        FilterExactOnly = false;
-        FilterHighDefOnly = false;
+        ShowAllResults = false;
+        ResultFilterText = string.Empty;
         _allRawResults.Clear();
         _seenResultKeys.Clear();
         FilteredResults.Clear();
@@ -289,6 +398,8 @@ public sealed partial class SearchViewModel : ObservableObject
 
         var completedCount = 0;
         var totalProviders = providers.Count;
+        SourceStatusLabel = $"Sources (0/{totalProviders})";
+        HasProviderWarnings = false;
         StatusSummary = $"Searching {totalProviders} public sources for \"{trimmed}\"…";
 
         try
@@ -304,6 +415,7 @@ public sealed partial class SearchViewModel : ObservableObject
                             return;
                         completedCount++;
                         ReplaceProviderStat(stat);
+                        UpdateSourceStatusSummary(totalProviders);
                         if (items.Count > 0)
                         {
                             var addedAny = false;
@@ -333,7 +445,7 @@ public sealed partial class SearchViewModel : ObservableObject
                             MediaDossier = media;
                     });
                 },
-                bypassCache: true,
+                bypassCache: bypassCache,
                 ct: ct);
 
             if (ct.IsCancellationRequested || myGen != Interlocked.Read(ref _searchGeneration)) return;
@@ -402,10 +514,20 @@ public sealed partial class SearchViewModel : ObservableObject
                 _allRawResults.Add(item);
         }
         SelectedProviderFilter = "All";
+        ShowAllResults = false;
         ApplyFiltersAndSort();
+        UpdateSourceStatusSummary(response.ProviderStats.Count);
 
         var okCount = response.ProviderStats.Count(s => s.Status == "ok");
-        StatusSummary = $"{FilteredResults.Count} results ({response.TotalRawHits} raw) from {okCount}/{response.ProviderStats.Count} sources in {response.DurationMs / 1000.0:0.1}s";
+        StatusSummary = $"{FilteredResults.Count} of {TotalFilteredCount} matched ({response.TotalRawHits} raw) from {okCount}/{response.ProviderStats.Count} sources in {response.DurationMs / 1000.0:0.1}s";
+    }
+
+    private void UpdateSourceStatusSummary(int total)
+    {
+        var upCount = ProviderStats.Count(s => s.Status is "ok" or "empty");
+        var warnCount = ProviderStats.Count(s => s.Status is "error" or "timeout");
+        HasProviderWarnings = warnCount > 0;
+        SourceStatusLabel = total > 0 ? $"Sources ({upCount}/{total})" : "Source Status";
     }
 
     private void ReplaceProviderStat(ProviderStat stat)
@@ -435,6 +557,14 @@ public sealed partial class SearchViewModel : ObservableObject
             !string.Equals(SelectedProviderFilter, "All", StringComparison.OrdinalIgnoreCase))
             seq = seq.Where(r => string.Equals(r.Provider, SelectedProviderFilter, StringComparison.OrdinalIgnoreCase));
 
+        if (!string.IsNullOrWhiteSpace(ResultFilterText))
+        {
+            var term = ResultFilterText.Trim();
+            seq = seq.Where(r =>
+                r.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.Provider.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
         seq = SelectedSort switch
         {
             "Seeds" => seq.OrderByDescending(r => r.Seeds).ThenByDescending(r => r.TrackerCount),
@@ -444,12 +574,17 @@ public sealed partial class SearchViewModel : ObservableObject
             _ => seq.OrderByDescending(r => r.IsExactMatch).ThenByDescending(r => r.Seeds)
         };
 
-        var materialized = seq.Take(100).ToList();
+        var allFiltered = seq.ToList();
+        TotalFilteredCount = allFiltered.Count;
+        var materialized = ShowAllResults ? allFiltered : allFiltered.Take(100).ToList();
         for (var i = 0; i < materialized.Count; i++)
             materialized[i].RankText = (i + 1).ToString("00");
 
         // Replace with a fresh collection so virtualized ListBox containers always bind fresh RankText values
         FilteredResults = new ObservableCollection<TorrentResult>(materialized);
+        OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(CanExpandResults));
+        OnPropertyChanged(nameof(ExpandResultsLabel));
         NotifyVisibilityStates();
     }
 

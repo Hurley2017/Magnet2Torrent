@@ -33,10 +33,19 @@ public sealed partial class DownloadsViewModel : ObservableObject
     [ObservableProperty] private string _uploadSpeedText = "↑ 0 B/s";
     [ObservableProperty] private int _activeCount;
     [ObservableProperty] private bool _hasDownloads;
+    [ObservableProperty] private string _selectedFilter = "All";
 
     public ObservableCollection<DownloadItemViewModel> Downloads => _engine.Downloads;
+    public ObservableCollection<DownloadItemViewModel> FilteredDownloads { get; } = new();
     public string DownloadDirectory => _settings.DownloadDirectory;
     public bool ShowEmptyState => !HasDownloads;
+    public bool ShowFilteredEmptyState => HasDownloads && FilteredDownloads.Count == 0;
+    public bool ShowDownloadsList => HasDownloads && FilteredDownloads.Count > 0;
+    public bool IsAllFilter => SelectedFilter == "All";
+    public bool IsActiveFilter => SelectedFilter == "Active";
+    public bool IsCompletedFilter => SelectedFilter == "Completed";
+    public bool IsPausedFilter => SelectedFilter == "Paused";
+    public bool HasCompletedDownloads => _engine.Downloads.Any(d => d.IsComplete);
 
     public DownloadsViewModel(
         TorrentEngineService engine,
@@ -59,8 +68,41 @@ public sealed partial class DownloadsViewModel : ObservableObject
         {
             HasDownloads = _engine.Downloads.Count > 0;
             OnPropertyChanged(nameof(ShowEmptyState));
+            RefreshFilteredDownloads();
         };
         HasDownloads = _engine.Downloads.Count > 0;
+        RefreshFilteredDownloads();
+    }
+
+    partial void OnSelectedFilterChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsAllFilter));
+        OnPropertyChanged(nameof(IsActiveFilter));
+        OnPropertyChanged(nameof(IsCompletedFilter));
+        OnPropertyChanged(nameof(IsPausedFilter));
+        RefreshFilteredDownloads();
+    }
+
+    private void RefreshFilteredDownloads()
+    {
+        IEnumerable<DownloadItemViewModel> seq = _engine.Downloads;
+        seq = SelectedFilter switch
+        {
+            "Active" => seq.Where(d => !d.IsComplete && !d.IsPaused),
+            "Completed" => seq.Where(d => d.IsComplete),
+            "Paused" => seq.Where(d => !d.IsComplete && d.IsPaused),
+            _ => seq
+        };
+        var desired = seq.ToList();
+        if (!FilteredDownloads.SequenceEqual(desired))
+        {
+            FilteredDownloads.Clear();
+            foreach (var item in desired)
+                FilteredDownloads.Add(item);
+        }
+        OnPropertyChanged(nameof(ShowFilteredEmptyState));
+        OnPropertyChanged(nameof(ShowDownloadsList));
+        OnPropertyChanged(nameof(HasCompletedDownloads));
     }
 
     public void UpdateAggregateStats(AggregateDownloadStats stats)
@@ -68,6 +110,7 @@ public sealed partial class DownloadsViewModel : ObservableObject
         ActiveCount = stats.ActiveCount;
         HasDownloads = stats.TotalCount > 0;
         OnPropertyChanged(nameof(ShowEmptyState));
+        RefreshFilteredDownloads();
         DownloadSpeedText = $"↓ {TorrentEngineService.HumanizeBytesZeroSafe(stats.TotalDownloadRateBytes)}/s";
         UploadSpeedText = $"↑ {TorrentEngineService.HumanizeBytesZeroSafe(stats.TotalUploadRateBytes)}/s";
         AggregateSummary = stats.TotalCount == 0
@@ -166,6 +209,123 @@ public sealed partial class DownloadsViewModel : ObservableObject
         catch (Exception ex)
         {
             _showToastError("Transfer Error", ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void SetFilter(string? filter)
+    {
+        if (!string.IsNullOrWhiteSpace(filter))
+            SelectedFilter = filter;
+    }
+
+    [RelayCommand]
+    private void ClearCompleted()
+    {
+        var completed = _engine.Downloads.Where(d => d.IsComplete).ToList();
+        if (completed.Count == 0) return;
+
+        _showConfirmDialog(new ConfirmDialogRequest(
+            Title: "Clear Completed Transfers?",
+            Message: $"Remove {completed.Count} completed {(completed.Count == 1 ? "item" : "items")} from the queue? Downloaded files on disk will be kept.",
+            PrimaryLabel: "Clear Completed",
+            OnPrimary: async () =>
+            {
+                foreach (var item in completed)
+                    await _engine.RemoveDownloadAsync(item.Id, deleteData: false);
+                _showToastInfo("Queue Cleared", $"Removed {completed.Count} completed {(completed.Count == 1 ? "item" : "items")} (files kept).");
+            }));
+    }
+
+    [RelayCommand]
+    private async Task CopyMagnetAsync(DownloadItemViewModel? item)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(item.MagnetUri)) return;
+        try
+        {
+            await _platformHost.CopyToClipboardAsync(item.MagnetUri);
+            item.IsCopied = true;
+            _showToastInfo("Copied Magnet", $"Copied magnet URI for {item.Name}");
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(1800);
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => item.IsCopied = false);
+            });
+        }
+        catch (Exception ex)
+        {
+            _showToastError("Copy Failed", ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ToggleExpandFilesAsync(DownloadItemViewModel? item)
+    {
+        if (item == null) return;
+        item.IsFilesExpanded = !item.IsFilesExpanded;
+        if (item.IsFilesExpanded)
+        {
+            await _engine.RefreshDownloadDetailsAsync(item.Id);
+        }
+    }
+
+    [RelayCommand]
+    private async Task SelectFilesTabAsync(DownloadItemViewModel? item)
+    {
+        if (item == null) return;
+        item.ActiveDetailTab = "Files";
+        await _engine.RefreshDownloadDetailsAsync(item.Id);
+    }
+
+    [RelayCommand]
+    private async Task SelectPeersTabAsync(DownloadItemViewModel? item)
+    {
+        if (item == null) return;
+        item.ActiveDetailTab = "Peers";
+        await _engine.RefreshDownloadDetailsAsync(item.Id);
+    }
+
+    [RelayCommand]
+    private async Task SelectTrackersTabAsync(DownloadItemViewModel? item)
+    {
+        if (item == null) return;
+        item.ActiveDetailTab = "Trackers";
+        await _engine.RefreshDownloadDetailsAsync(item.Id);
+    }
+
+    [RelayCommand]
+    private async Task SelectAllFilesAsync(DownloadItemViewModel? item)
+    {
+        if (item == null) return;
+        await _engine.SetAllDownloadFilesIncludedAsync(item.Id, include: true);
+    }
+
+    [RelayCommand]
+    private async Task DeselectAllFilesAsync(DownloadItemViewModel? item)
+    {
+        if (item == null) return;
+        await _engine.SetAllDownloadFilesIncludedAsync(item.Id, include: false);
+    }
+
+    [RelayCommand]
+    private async Task ReannounceTrackersAsync(DownloadItemViewModel? item)
+    {
+        if (item == null) return;
+        await _engine.ReannounceTrackersAsync(item.Id);
+        _showToastInfo("Re-announced", $"Requested fresh peer lists for {item.Name}");
+    }
+
+    [RelayCommand]
+    private async Task ToggleDownloadFileIncludedAsync(DownloadFileItem? file)
+    {
+        if (file == null) return;
+        try
+        {
+            await _engine.SetDownloadFileIncludedAsync(file.DownloadId, file.FileIndex, file.IsIncluded);
+        }
+        catch (Exception ex)
+        {
+            _showToastError("File Priority Error", ex.Message);
         }
     }
 

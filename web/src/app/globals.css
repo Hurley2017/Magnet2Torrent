@@ -33,3 +33,14 @@ pre,
 ::-webkit-scrollbar-thumb:hover {
   background: #dc2626;
 }
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+}

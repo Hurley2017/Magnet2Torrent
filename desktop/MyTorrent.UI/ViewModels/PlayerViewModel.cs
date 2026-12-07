@@ -42,7 +42,10 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty] private bool _isTemporaryStream;
     [ObservableProperty] private bool _isSavingToDownloads;
     [ObservableProperty] private bool _isPlaylistDrawerOpen;
+    [ObservableProperty] private bool _isShortcutsHelpOpen;
     [ObservableProperty] private int _currentFileIndex = -1;
+    [ObservableProperty] private bool _isSeekHoverVisible;
+    [ObservableProperty] private string _seekHoverText = "00:00";
 
     // In-player multi-file picker (shown right inside PlayerWindow after metadata arrives)
     [ObservableProperty] private bool _isFilePickerVisible;
@@ -68,6 +71,8 @@ public sealed partial class PlayerViewModel : ObservableObject
     public string PlayPauseIconKind => IsPlaying ? "pause" : "play";
     public string MuteIconKind => IsMuted || Volume == 0 ? "volume-x" : "volume-2";
     public string FullscreenIconKind => IsFullscreen ? "minimize-2" : "maximize-2";
+    public bool IsBrightnessModified => Math.Abs(Brightness - 1.0f) > 0.01f;
+    public string BrightnessBadgeText => $"Brightness {Math.Round(Brightness * 100)}%";
 
     // Outbound commands/events for the libmpv host window
     public event Action? PlayPauseRequested;
@@ -95,6 +100,11 @@ public sealed partial class PlayerViewModel : ObservableObject
         OnPropertyChanged(nameof(VolumeLabel));
     }
     partial void OnPlaybackRateChanged(float value) => OnPropertyChanged(nameof(PlaybackRateBadge));
+    partial void OnBrightnessChanged(float value)
+    {
+        OnPropertyChanged(nameof(IsBrightnessModified));
+        OnPropertyChanged(nameof(BrightnessBadgeText));
+    }
     partial void OnIsFullscreenChanged(bool value) => OnPropertyChanged(nameof(FullscreenIconKind));
     partial void OnIsTemporaryStreamChanged(bool value) => OnPropertyChanged(nameof(CanSaveToDownloads));
     partial void OnIsSavingToDownloadsChanged(bool value) => OnPropertyChanged(nameof(CanSaveToDownloads));
@@ -318,6 +328,24 @@ public sealed partial class PlayerViewModel : ObservableObject
     private void TogglePlaylistDrawer()
     {
         IsPlaylistDrawerOpen = !IsPlaylistDrawerOpen;
+        if (IsPlaylistDrawerOpen) IsShortcutsHelpOpen = false;
+        WakeHudRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void ToggleShortcutsHelp()
+    {
+        IsShortcutsHelpOpen = !IsShortcutsHelpOpen;
+        if (IsShortcutsHelpOpen) IsPlaylistDrawerOpen = false;
+        WakeHudRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void ResetBrightness()
+    {
+        Brightness = 1.0f;
+        BrightnessChangedRequested?.Invoke(Brightness);
+        ShowOsd("Brightness: 100%");
         WakeHudRequested?.Invoke();
     }
 
@@ -493,8 +521,18 @@ public sealed partial class PlayerViewModel : ObservableObject
                 ToggleFullscreen();
                 return true;
 
+            case "H":
+            case "OemQuestion":
+                ToggleShortcutsHelp();
+                return true;
+
             case "Escape":
-                if (IsFullscreen)
+                if (IsShortcutsHelpOpen)
+                {
+                    IsShortcutsHelpOpen = false;
+                    WakeHudRequested?.Invoke();
+                }
+                else if (IsFullscreen)
                 {
                     IsFullscreen = false;
                     FullscreenChangedRequested?.Invoke(false);

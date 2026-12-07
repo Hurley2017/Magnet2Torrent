@@ -15,13 +15,23 @@
             <TextBlock Text="Configure downloads, BitTorrent limits, playback, appearance, and OTA provider updates."
                        FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="accent-btn" Height="36" Padding="16,0" VerticalAlignment="Center"
-                  Command="{Binding SaveSettingsCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="7">
-              <controls:LucideIcon Kind="save" Size="15" Foreground="#FFFFFF" />
-              <TextBlock Text="Save Changes" FontSize="13" />
-            </StackPanel>
-          </Button>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Classes="status-badge state-paused" IsVisible="{Binding HasUnsavedChanges}" VerticalAlignment="Center">
+              <TextBlock Text="Unsaved changes" FontSize="11" FontWeight="SemiBold" />
+            </Border>
+            <Button Classes="subtle-btn" Height="36" Padding="12,0"
+                    IsVisible="{Binding HasUnsavedChanges}"
+                    Command="{Binding DiscardChangesCommand}">
+              <TextBlock Text="Discard" FontSize="12" />
+            </Button>
+            <Button Classes="accent-btn" Height="36" Padding="16,0"
+                    Command="{Binding SaveSettingsCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <controls:LucideIcon Kind="save" Size="15" Foreground="#FFFFFF" />
+                <TextBlock Text="Save Changes" FontSize="13" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
         </Grid>
 
         <!-- Storage & Downloads -->
@@ -92,12 +102,12 @@
             <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="16">
               <StackPanel Grid.Column="0" Spacing="6">
                 <TextBlock Text="Preferred Audio Language" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                <ComboBox ItemsSource="{Binding LanguagePresets}" SelectedItem="{Binding PreferredAudioLang, Mode=TwoWay}"
+                <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedAudioLanguage, Mode=TwoWay}"
                           Height="36" HorizontalAlignment="Stretch" />
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="6">
                 <TextBlock Text="Preferred Subtitle Language" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                <ComboBox ItemsSource="{Binding LanguagePresets}" SelectedItem="{Binding PreferredSubtitleLang, Mode=TwoWay}"
+                <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedSubtitleLanguage, Mode=TwoWay}"
                           Height="36" HorizontalAlignment="Stretch" />
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Top">
@@ -175,7 +185,7 @@
             </StackPanel>
             <Button Grid.Column="1" Classes="subtle-btn" Height="34" Padding="14,0" VerticalAlignment="Center"
                     Command="{Binding RevokeConsentCommand}">
-              <TextBlock Text="Revoke Consent" FontSize="12" Foreground="#F87171" />
+              <TextBlock Text="Revoke Consent" FontSize="12" Foreground="{DynamicResource DangerTextBrush}" />
             </Button>
           </Grid>
         </Border>

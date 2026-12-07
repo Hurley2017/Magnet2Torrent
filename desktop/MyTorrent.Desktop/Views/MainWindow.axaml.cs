@@ -1,5 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using MyTorrent.Desktop.Platform;
 using MyTorrent.UI.ViewModels;
 
@@ -31,16 +34,32 @@ public partial class MainWindow : Window
         platform.ConfigureWindowBackdrop(this);
         Closing += OnMainWindowClosing;
         PointerPressed += OnTitleBarDragCheck;
+        KeyDown += OnMainWindowKeyDown;
+    }
+
+    private void OnMainWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled || DataContext is not MainShellViewModel vm) return;
+        var ctrlOrMeta = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (vm.HandleGlobalKey(e.Key.ToString(), ctrlOrMeta, shift))
+            e.Handled = true;
     }
 
     private void OnTitleBarDragCheck(object? sender, PointerPressedEventArgs e)
     {
-        // Allow dragging the extended-client-area window from the top 36px strip
+        // Only drag from non-interactive chrome in the top 36px strip
         var pt = e.GetCurrentPoint(this);
-        if (pt.Properties.IsLeftButtonPressed && pt.Position.Y <= 36)
+        if (!pt.Properties.IsLeftButtonPressed || pt.Position.Y > 36) return;
+
+        if (e.Source is Visual src)
         {
-            BeginMoveDrag(e);
+            var isInteractive = src.GetVisualAncestors().Append(src).Any(v =>
+                v is Button or TextBox or ComboBox or CheckBox or NumericUpDown or ScrollBar or ListBoxItem);
+            if (isInteractive) return;
         }
+
+        BeginMoveDrag(e);
     }
 
     public void ForceCloseWindow()

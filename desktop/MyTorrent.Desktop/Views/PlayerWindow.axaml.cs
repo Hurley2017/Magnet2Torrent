@@ -62,9 +62,10 @@ public partial class PlayerWindow : Window
         {
             _hudHideTimer.Stop();
             if (ViewModel.IsPlaying && !ViewModel.IsBuffering && !ViewModel.IsFilePickerVisible && !ViewModel.IsPlaylistDrawerOpen &&
-                !_isPointerOverHud && !AudioTrackBox.IsDropDownOpen && !SubtitleBox.IsDropDownOpen)
+                !ViewModel.IsShortcutsHelpOpen && !_isPointerOverHud && !AudioTrackBox.IsDropDownOpen && !SubtitleBox.IsDropDownOpen)
             {
                 ViewModel.IsHudVisible = false;
+                PlayerRoot.Cursor = new Cursor(StandardCursorType.None);
             }
         };
 
@@ -417,6 +418,7 @@ public partial class PlayerWindow : Window
 
     private void WakeHud()
     {
+        PlayerRoot.Cursor = Cursor.Default;
         ViewModel.IsHudVisible = true;
         _hudHideTimer.Stop();
         if (ViewModel.IsPlaying && !_isPointerOverHud)
@@ -456,9 +458,32 @@ public partial class PlayerWindow : Window
 
     private void SeekTrackHost_OnPointerMoved(object? sender, PointerEventArgs e)
     {
+        var posX = e.GetPosition(SeekTrackHost).X;
+        UpdateSeekHoverPreview(posX);
         if (!_isDraggingSeek) return;
-        ApplySeekPointerX(e.GetPosition(SeekTrackHost).X, commitToPlayer: false);
+        ApplySeekPointerX(posX, commitToPlayer: false);
         e.Handled = true;
+    }
+
+    private void SeekTrackHost_OnPointerExited(object? sender, PointerEventArgs e)
+    {
+        ViewModel.IsSeekHoverVisible = false;
+    }
+
+    private void UpdateSeekHoverPreview(double x)
+    {
+        var width = SeekTrackHost.Bounds.Width;
+        if (width <= 0 || ViewModel.DurationMs <= 0)
+        {
+            ViewModel.IsSeekHoverVisible = false;
+            return;
+        }
+        var frac = Math.Clamp(x / width, 0.0, 1.0);
+        var hoverMs = (long)Math.Round(frac * ViewModel.DurationMs);
+        ViewModel.SeekHoverText = PlayerViewModel.FormatTime(hoverMs);
+        ViewModel.IsSeekHoverVisible = true;
+        var pillLeft = Math.Clamp(x - 24, 0, Math.Max(0, width - 56));
+        SeekHoverPill.Margin = new Thickness(pillLeft, 0, 0, 0);
     }
 
     private void SeekTrackHost_OnPointerReleased(object? sender, PointerReleasedEventArgs e)

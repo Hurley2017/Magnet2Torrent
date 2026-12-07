@@ -6,7 +6,8 @@
              xmlns:views="clr-namespace:MyTorrent.UI.Views"
              xmlns:vm="clr-namespace:MyTorrent.UI.ViewModels"
              x:Class="MyTorrent.UI.Views.MainShellView"
-             x:DataType="vm:MainShellViewModel">
+             x:DataType="vm:MainShellViewModel"
+             DragDrop.AllowDrop="True">
 
   <Panel Background="{DynamicResource AppBgBrush}">
     <!-- First-run Legal Consent Gate -->
@@ -20,7 +21,7 @@
               Background="{DynamicResource SidebarBgBrush}"
               BorderBrush="{DynamicResource BorderSubtleBrush}"
               BorderThickness="0,0,1,0">
-        <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="10,42,10,12">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="{Binding SidebarTopMargin}">
           <!-- Brand Header (Expanded vs Centered Collapsed Toggle) -->
           <Panel Grid.Row="0" Margin="0,0,0,16">
             <!-- Expanded Header -->
@@ -179,8 +180,8 @@
         </Border>
 
         <!-- Active Tab Content -->
-        <Panel Grid.Row="1" Margin="0,16,0,0">
-          <views:SearchView DataContext="{Binding SearchVm}" IsVisible="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).IsSearchTab}" />
+        <Panel Grid.Row="1" Margin="{Binding WorkspaceTopMargin}">
+          <views:SearchView x:Name="SearchViewControl" DataContext="{Binding SearchVm}" IsVisible="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).IsSearchTab}" />
           <views:DownloadsView DataContext="{Binding DownloadsVm}" IsVisible="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).IsDownloadsTab}" />
           <views:SettingsView DataContext="{Binding SettingsVm}" IsVisible="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).IsSettingsTab}" />
         </Panel>
@@ -188,27 +189,33 @@
     </Grid>
 
     <!-- Multi-File Torrent Media Picker Overlay -->
-    <Grid IsVisible="{Binding IsFilePickerVisible}" Background="#AA000000">
-      <Border Classes="card-surface" MaxWidth="540" MaxHeight="520" Padding="22"
-              HorizontalAlignment="Center" VerticalAlignment="Center">
-        <Grid RowDefinitions="Auto,*,Auto">
-          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+    <Grid IsVisible="{Binding IsFilePickerVisible}" Background="#AA000000" PointerPressed="ModalBackdrop_OnPointerPressed">
+      <Border Classes="card-surface" Width="560" MaxHeight="540" Padding="22"
+              HorizontalAlignment="Center" VerticalAlignment="Center"
+              PointerPressed="ModalCard_OnPointerPressed">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
             <TextBlock Text="{Binding FilePickerTitle}" FontSize="16" FontWeight="Bold"
                        Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-            <Button Grid.Column="1" Classes="subtle-btn" Height="30" Width="30" Padding="0" Command="{Binding CancelFilePickerCommand}">
+            <Button Grid.Column="1" Classes="subtle-btn" Height="30" Width="30" Padding="0" Command="{Binding CancelFilePickerCommand}"
+                    ToolTip.Tip="Close (Esc)">
               <controls:LucideIcon Kind="x" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
             </Button>
           </Grid>
 
-          <ListBox Grid.Row="1" ItemsSource="{Binding FilePickerOptions}"
+          <Border Grid.Row="1" IsVisible="{Binding ShowFilePickerSearch}"
+                  Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                  CornerRadius="8" Padding="10,2" Margin="0,0,0,10">
+            <Grid ColumnDefinitions="Auto,*">
+              <controls:LucideIcon Kind="search" Size="14" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <TextBox Grid.Column="1" Classes="search-input"
+                       Text="{Binding FilePickerSearchQuery, Mode=TwoWay}"
+                       PlaceholderText="Filter files…" FontSize="13" />
+            </Grid>
+          </Border>
+
+          <ListBox Grid.Row="2" Classes="card-feed" ItemsSource="{Binding FilePickerOptions}"
                    Background="Transparent" BorderThickness="0" MaxHeight="360">
-            <ListBox.Styles>
-              <Style Selector="ListBoxItem">
-                <Setter Property="Padding" Value="0" />
-                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                <Setter Property="Background" Value="Transparent" />
-              </Style>
-            </ListBox.Styles>
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="models:MediaFileOption">
                 <Button Classes="subtle-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
@@ -228,7 +235,7 @@
             </ListBox.ItemTemplate>
           </ListBox>
 
-          <Button Grid.Row="2" Classes="subtle-btn" HorizontalAlignment="Right" Margin="0,12,0,0"
+          <Button Grid.Row="3" Classes="subtle-btn" HorizontalAlignment="Right" Margin="0,12,0,0"
                   Command="{Binding CancelFilePickerCommand}">
             <TextBlock Text="Cancel" FontSize="12" />
           </Button>
@@ -237,18 +244,21 @@
     </Grid>
 
     <!-- Open Magnet Link Overlay -->
-    <Grid IsVisible="{Binding IsMagnetModalVisible}" Background="#AA000000">
+    <Grid IsVisible="{Binding IsMagnetModalVisible}" Background="#AA000000" PointerPressed="ModalBackdrop_OnPointerPressed">
       <Border Classes="card-surface" Width="520" Padding="24"
-              HorizontalAlignment="Center" VerticalAlignment="Center">
+              HorizontalAlignment="Center" VerticalAlignment="Center"
+              PointerPressed="ModalCard_OnPointerPressed">
         <StackPanel Spacing="14">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="Open Magnet Link" FontSize="16" FontWeight="Bold"
                        Foreground="{DynamicResource TextPrimaryBrush}" />
-            <Button Grid.Column="1" Classes="subtle-btn" Height="30" Width="30" Padding="0" Command="{Binding CloseMagnetModalCommand}">
+            <Button Grid.Column="1" Classes="subtle-btn" Height="30" Width="30" Padding="0" Command="{Binding CloseMagnetModalCommand}"
+                    ToolTip.Tip="Close (Esc)">
               <controls:LucideIcon Kind="x" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
             </Button>
           </Grid>
-          <TextBox Text="{Binding MagnetModalInput, Mode=TwoWay}"
+          <TextBox x:Name="MagnetModalInputBox"
+                   Text="{Binding MagnetModalInput, Mode=TwoWay}"
                    Height="38" VerticalContentAlignment="Center"
                    PlaceholderText="magnet:?xt=urn:btih:…"
                    AcceptsReturn="False" />
@@ -274,9 +284,10 @@
     </Grid>
 
     <!-- Reliable Themed Explicit-Action Confirm Dialog (Delete Download / Open Magnet) -->
-    <Grid IsVisible="{Binding IsConfirmDialogVisible}" Background="#B0000000">
+    <Grid IsVisible="{Binding IsConfirmDialogVisible}" Background="#B0000000" PointerPressed="ModalBackdrop_OnPointerPressed">
       <Border Classes="card-surface" Width="460" Padding="24"
-              HorizontalAlignment="Center" VerticalAlignment="Center">
+              HorizontalAlignment="Center" VerticalAlignment="Center"
+              PointerPressed="ModalCard_OnPointerPressed">
         <StackPanel Spacing="16">
           <StackPanel Spacing="6">
             <TextBlock Text="{Binding ActiveConfirmDialog.Title}" FontSize="16" FontWeight="Bold"
@@ -297,6 +308,20 @@
               <TextBlock Text="{Binding ActiveConfirmDialog.PrimaryLabel}" FontSize="12" FontWeight="SemiBold" />
             </Button>
           </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Global Drag-and-Drop Overlay -->
+    <Grid IsVisible="{Binding IsGlobalDragOver}" Background="#CC09090B" IsHitTestVisible="False">
+      <Border Classes="card-surface" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2"
+              Padding="36,28" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="10" HorizontalAlignment="Center">
+          <controls:LucideIcon Kind="file-plus" Size="34" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" />
+          <TextBlock Text="Drop .torrent file or magnet:? URI" FontSize="17" FontWeight="Bold"
+                     Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
+          <TextBlock Text="Release anywhere to stream or add to Downloads" FontSize="12"
+                     Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
         </StackPanel>
       </Border>
     </Grid>

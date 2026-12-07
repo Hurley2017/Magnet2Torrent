@@ -26,16 +26,16 @@ Built with **.NET 10**, **Avalonia 12 + ShadUI**, **MonoTorrent**, and GPU-compo
 
 - **Multi-Source Progressive Search & Media Dossiers**:
   - Searches across **11 public sources & tracker APIs** (`ThePirateBay`, `Knaben`, `TorrentsCSV`, `YTS`, `Torrentio`, `LimeTorrents`, `InternetArchive`, `Nyaa`, `SubsPlease`, `1337x`, `EZTV`) driven declaratively by `web/public/providers.json`.
-  - Automatic **Movie & Series Dossiers** (via Cinemeta + TVMaze) with poster artwork, IMDb rating, runtime, cast, genres, Exact-Match partitioning, Sort & Filter pills (`Exact Matches`, `4K / 1080p`, provider filter), smart streamability detection, and a 3-tier download speed estimate.
+  - Automatic **Movie & Series Dossiers** (via Cinemeta + TVMaze) with poster artwork, IMDb rating, runtime, cast, genres, expandable synopsis, Exact-Match partitioning, Sort & Filter pills (`Exact Matches`, `4K / 1080p`, provider filter, inline keyword filter), clickable source status chips, smart streamability detection, and a 3-tier download speed estimate.
   - **User-Confirmed OTA Provider Updates**: Non-intrusive background check surfaces a dismissible top banner whenever a newer `providers.json` is available — hot-reloading new mirrors, selectors, APIs, and public trackers with zero app restart.
 - **Zero-Copy GPU Video Player (`libmpv` + `OpenGlControlBase`)**:
-  - Single-window hardware-accelerated playback (`VideoToolbox` / `D3D11VA` / `VAAPI`) with `bt.2446a` HDR→SDR tone-mapping, display-resolution `libass` subtitles, GPU brightness control, and floating overlay HUD (works seamlessly on macOS, Windows, and Linux Wayland with zero airspace issues).
-  - **In-Player Multi-File Picker & Playlist Drawer**: Multi-file torrents automatically surface all playable files inside the player in natural order (`S01E01`, `S01E02`, …) with extension badges, sizes, and instant filtering.
+  - Single-window hardware-accelerated playback (`VideoToolbox` / `D3D11VA` / `VAAPI`) with `bt.2446a` HDR→SDR tone-mapping, display-resolution `libass` subtitles, GPU brightness control, hover seek-time preview, cursor auto-hide, and floating overlay HUD (works seamlessly on macOS, Windows, and Linux Wayland with zero airspace issues).
+  - **In-Player Multi-File Picker & Playlist Drawer**: Multi-file torrents automatically surface all playable files inside the player in natural order (`S01E01`, `S01E02`, …) with extension badges, sizes, active-episode highlighting, and instant filtering.
   - **Zero-Interruption Live Save**: Click **Save to Downloads** mid-stream to promote a temporary stream into your permanent Downloads folder without pausing playback.
-  - Full keyboard shortcut parity: Play / Pause (`Space`), Seek (`Left`/`Right` 10s, `Shift` 3s, `Ctrl` 60s), Volume `0–150%` (`Up`/`Down`), Mute (`M`), Brightness (`Shift+Up`/`Down`, reset `Shift+R`), Audio (`B`), Subtitles (`V`, `+Sub` `.srt`/`.ass`/`.vtt`), Speed (`[`/`]`/`+`), Fullscreen (`F`/`Esc`), and Close (`S`).
+  - Full keyboard shortcut parity (press `H` or `?` in-player for the cheatsheet): Play / Pause (`Space`), Seek (`Left`/`Right` 10s, `Shift` 3s, `Ctrl` 60s), Volume `0–150%` (`Up`/`Down`), Mute (`M`), Brightness (`Shift+Up`/`Down`, reset `Shift+R`), Audio (`B`), Subtitles (`V`, `+Sub` `.srt`/`.ass`/`.vtt`), Speed (`[`/`]`/`+`), Fullscreen (`F`/`Esc`), Help (`H`/`?`), and Close (`S`).
 - **Full-Featured Download Manager & Native OS Integrations**:
-  - Supports `magnet:?` links, `.torrent` files, drag-and-drop, and OS protocol/file associations via single-instance IPC.
-  - Live per-download ETA, aggregate speeds, runtime bandwidth/connection limits, **Stream Now** for playable downloads, and explicit delete confirmation (*Remove & Delete Files* vs *Keep Files*).
+  - Supports `magnet:?` links, `.torrent` files, global window drag-and-drop, and OS protocol/file associations via single-instance IPC.
+  - Status filters (`All`, `Active`, `Completed`, `Paused`), **Clear Completed**, expandable **Files** (with selective checkboxes that dynamically shrink total download size, progress, and ETA), **Peer Map** (live seeders/leechers/rates), and **Trackers** (live status + re-announce), **Stream Now** for playable downloads, and explicit delete confirmation (*Remove & Delete Files* vs *Keep Files*).
   - Native macOS menu bar active downloads + Dock badge + Finder reveal, Windows Taskbar progress (`ITaskbarList3`) + Mica backdrop, and Linux `xdg-open` + AppImage support.
 
 ### Download & Install
@@ -77,12 +77,13 @@ dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj -c Release -r 
 
 ## 🌐 Web Application (`web/`)
 
-The Web portal ([magnet2torrent-iota.vercel.app](https://magnet2torrent-iota.vercel.app/)) provides browser search via Next.js App Router serverless routes ready for **Vercel**, hosts the shared `providers.json` catalog (`/providers.json`), and offers direct downloads for macOS, Windows, and Linux:
+The Web portal ([magnet2torrent-iota.vercel.app](https://magnet2torrent-iota.vercel.app/)) provides browser search via Next.js App Router serverless routes ready for **Vercel**, hosts the shared `providers.json` catalog (`/providers.json`), and offers OS-detected downloads for macOS, Windows, and Linux:
 
-- **Concurrent Provider Search** (`/api/search`) powered by `web/public/providers.json` (including `YTS` and IMDb-backed `Torrentio`) with live per-source telemetry
-- **Automatic Movie & Series Dossiers**: Fetches poster artwork, IMDb rating, runtime, genres, and synopsis
+- **Concurrent Provider Search** (`/api/search`) powered by `web/public/providers.json` (including `YTS` and IMDb-backed `Torrentio`) with clickable Source Ledger & speed tier badges
+- **Desktop-Parity Filtering & Sorting**: Sort by Best Match, Seeds, Size, Newest, or Speed; filter by Exact Match, 4K/1080p, provider, or inline keyword
+- **Automatic Movie & Series Dossiers**: Fetches poster artwork, IMDb rating, runtime, genres, cast, and expandable synopsis
 - **On-Demand Magnet Resolution** (`/api/magnet`) with SSRF allowlist protection
-- **Multi-OS Desktop Downloads** in header + expandable download strip
+- **OS-Aware Desktop Downloads** in header + native modal for all platforms & PowerShell installer
 
 ```bash
 cd web

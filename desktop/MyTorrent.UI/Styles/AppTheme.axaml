@@ -28,15 +28,23 @@
           <SolidColorBrush x:Key="AccentHoverBrush" Color="#F43F5E" />
           <SolidColorBrush x:Key="AccentPressedBrush" Color="#BE123C" />
           <SolidColorBrush x:Key="AccentSoftBrush" Color="#2C0E18" />
+          <SolidColorBrush x:Key="PillSelectedHoverBrush" Color="#3D1221" />
           <SolidColorBrush x:Key="AccentTextBrush" Color="#FDA4AF" />
           <SolidColorBrush x:Key="BannerBgBrush" Color="#172554" />
           <SolidColorBrush x:Key="BannerBorderBrush" Color="#1D4ED8" />
           <SolidColorBrush x:Key="BannerTextBrush" Color="#DBEAFE" />
+          <SolidColorBrush x:Key="InfoSoftBrush" Color="#0F1E3D" />
+          <SolidColorBrush x:Key="InfoBorderBrush" Color="#1D4ED8" />
+          <SolidColorBrush x:Key="InfoTextBrush" Color="#93C5FD" />
           <SolidColorBrush x:Key="SuccessSoftBrush" Color="#052E16" />
           <SolidColorBrush x:Key="SuccessBorderBrush" Color="#15803D" />
           <SolidColorBrush x:Key="SuccessTextBrush" Color="#4ADE80" />
           <SolidColorBrush x:Key="WarningSoftBrush" Color="#2B1803" />
+          <SolidColorBrush x:Key="WarningBorderBrush" Color="#92400E" />
           <SolidColorBrush x:Key="WarningTextBrush" Color="#FCD34D" />
+          <SolidColorBrush x:Key="DangerSoftBrush" Color="#2B0B12" />
+          <SolidColorBrush x:Key="DangerBorderBrush" Color="#991B1B" />
+          <SolidColorBrush x:Key="DangerTextBrush" Color="#FCA5A5" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Light">
@@ -57,15 +65,23 @@
           <SolidColorBrush x:Key="AccentHoverBrush" Color="#F43F5E" />
           <SolidColorBrush x:Key="AccentPressedBrush" Color="#BE123C" />
           <SolidColorBrush x:Key="AccentSoftBrush" Color="#FFE4E6" />
+          <SolidColorBrush x:Key="PillSelectedHoverBrush" Color="#FECDD3" />
           <SolidColorBrush x:Key="AccentTextBrush" Color="#BE123C" />
           <SolidColorBrush x:Key="BannerBgBrush" Color="#EFF6FF" />
           <SolidColorBrush x:Key="BannerBorderBrush" Color="#93C5FD" />
           <SolidColorBrush x:Key="BannerTextBrush" Color="#1E3A8A" />
+          <SolidColorBrush x:Key="InfoSoftBrush" Color="#EFF6FF" />
+          <SolidColorBrush x:Key="InfoBorderBrush" Color="#93C5FD" />
+          <SolidColorBrush x:Key="InfoTextBrush" Color="#1D4ED8" />
           <SolidColorBrush x:Key="SuccessSoftBrush" Color="#DCFCE7" />
           <SolidColorBrush x:Key="SuccessBorderBrush" Color="#86EFAC" />
           <SolidColorBrush x:Key="SuccessTextBrush" Color="#166534" />
           <SolidColorBrush x:Key="WarningSoftBrush" Color="#FEF3C7" />
+          <SolidColorBrush x:Key="WarningBorderBrush" Color="#FCD34D" />
           <SolidColorBrush x:Key="WarningTextBrush" Color="#92400E" />
+          <SolidColorBrush x:Key="DangerSoftBrush" Color="#FEE2E2" />
+          <SolidColorBrush x:Key="DangerBorderBrush" Color="#FCA5A5" />
+          <SolidColorBrush x:Key="DangerTextBrush" Color="#DC2626" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>
@@ -223,7 +239,7 @@
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Button.pill-btn.selected:pointerover">
-    <Setter Property="Background" Value="#3D1221" />
+    <Setter Property="Background" Value="{DynamicResource PillSelectedHoverBrush}" />
   </Style>
 
   <!-- Sidebar Navigation Item (matching transparent RGB prevents sub-ms white flash!) -->
@@ -279,5 +295,72 @@
   <Style Selector="Border.result-card:pointerover">
     <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+  </Style>
+
+  <!-- Semantic Status Badges -->
+  <Style Selector="Border.status-badge">
+    <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
+  <Style Selector="Border.status-badge.state-downloading">
+    <Setter Property="Background" Value="{DynamicResource InfoSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InfoBorderBrush}" />
+  </Style>
+  <Style Selector="Border.status-badge.state-completed">
+    <Setter Property="Background" Value="{DynamicResource SuccessSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
+  </Style>
+  <Style Selector="Border.status-badge.state-paused">
+    <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+  </Style>
+  <Style Selector="Border.status-badge.state-error">
+    <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.status-badge > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+  </Style>
+  <Style Selector="Border.status-badge.state-downloading > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource InfoTextBrush}" />
+  </Style>
+  <Style Selector="Border.status-badge.state-completed > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+  </Style>
+  <Style Selector="Border.status-badge.state-paused > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+  </Style>
+  <Style Selector="Border.status-badge.state-error > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+  </Style>
+
+  <!-- Active Episode Highlight in Player Playlist -->
+  <Style Selector="Button.playlist-item.current">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <!-- Card-Feed ListBox: keeps virtualization without ShadUI's selection tick mark -->
+  <Style Selector="ListBox.card-feed ListBoxItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ContentPresenter Name="PART_ContentPresenter"
+                          Content="{TemplateBinding Content}"
+                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                          Padding="{TemplateBinding Padding}" />
+      </ControlTemplate>
+    </Setter>
   </Style>
 </Styles>

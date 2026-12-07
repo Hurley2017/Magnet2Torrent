@@ -359,6 +359,133 @@ public class PlayerAndPlatformTests
         }
     }
 
+    [Fact]
+    public void PlayerViewModel_ShortcutsHelpAndBrightnessResetWork()
+    {
+        var vm = new PlayerViewModel();
+        Assert.False(vm.IsShortcutsHelpOpen);
+        Assert.False(vm.IsBrightnessModified);
+
+        Assert.True(vm.HandleKeyShortcut("H", shift: false, ctrl: false));
+        Assert.True(vm.IsShortcutsHelpOpen);
+
+        // Escape closes shortcuts help before exiting fullscreen
+        Assert.True(vm.HandleKeyShortcut("Escape", shift: false, ctrl: false));
+        Assert.False(vm.IsShortcutsHelpOpen);
+
+        // Adjust brightness and reset via command
+        Assert.True(vm.HandleKeyShortcut("Up", shift: true, ctrl: false));
+        Assert.True(vm.IsBrightnessModified);
+        vm.ResetBrightnessCommand.Execute(null);
+        Assert.False(vm.IsBrightnessModified);
+        Assert.Equal(1.0f, vm.Brightness, precision: 2);
+    }
+
+    [Fact]
+    public async Task MainShellAndSettingsViewModels_SupportKeyboardShortcutsAndDirtyTracking()
+    {
+        var tempAppData = Path.Combine(Path.GetTempPath(), $"m2t-ux-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempAppData);
+        var settingsSvc = new SettingsService(tempAppData);
+        var settings = settingsSvc.Load();
+        var cfgMgr = new ProviderConfigManager(tempAppData);
+        var searchSvc = new SearchService(cfgMgr);
+        var engine = new TorrentEngineService(settingsSvc);
+        await engine.InitializeAsync();
+
+        try
+        {
+            var host = new FakePlatformHost();
+            var shell = new MainShellViewModel(settingsSvc, settings, cfgMgr, searchSvc, engine, host);
+            var focusSearchCount = 0;
+            shell.FocusSearchRequested += () => focusSearchCount++;
+
+            Assert.True(shell.HandleGlobalKey("D2", ctrlOrMeta: true, shift: false));
+            Assert.True(shell.IsDownloadsTab);
+
+            Assert.True(shell.HandleGlobalKey("F", ctrlOrMeta: true, shift: false));
+            Assert.True(shell.IsSearchTab);
+            Assert.Equal(1, focusSearchCount);
+
+            Assert.True(shell.HandleGlobalKey("L", ctrlOrMeta: true, shift: false));
+            Assert.True(shell.IsMagnetModalVisible);
+            Assert.True(shell.HandleGlobalKey("Escape", ctrlOrMeta: false, shift: false));
+            Assert.False(shell.IsMagnetModalVisible);
+
+            // Settings dirty tracking + human-readable language mapping + discard
+            Assert.False(shell.SettingsVm.HasUnsavedChanges);
+            shell.SettingsVm.SelectedAudioLanguage = shell.SettingsVm.LanguageOptions.First(l => l.Code == "jpn");
+            Assert.True(shell.SettingsVm.HasUnsavedChanges);
+            Assert.Equal("jpn", shell.SettingsVm.PreferredAudioLang);
+
+            shell.SettingsVm.DiscardChangesCommand.Execute(null);
+            Assert.False(shell.SettingsVm.HasUnsavedChanges);
+            Assert.Equal("eng", shell.SettingsVm.PreferredAudioLang);
+        }
+        finally
+        {
+            await engine.DisposeAsync();
+            try { Directory.Delete(tempAppData, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task DownloadsViewModel_DetailTabsAndCopyFeedbackWork()
+    {
+        var tempAppData = Path.Combine(Path.GetTempPath(), $"m2t-tabs-{Guid.NewGuid():N}");
+        var tempDl = Path.Combine(Path.GetTempPath(), $"m2t-tabs-dl-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempAppData);
+        Directory.CreateDirectory(tempDl);
+        var settingsSvc = new SettingsService(tempAppData);
+        var settings = settingsSvc.Load();
+        var engine = new TorrentEngineService(settingsSvc);
+        await engine.InitializeAsync();
+
+        try
+        {
+            var vm = new DownloadsViewModel(
+                engine,
+                settings,
+                new FakePlatformHost(),
+                showConfirmDialog: _ => { },
+                onPlayDownload: _ => Task.CompletedTask,
+                showToastInfo: (_, _) => { },
+                showToastError: (_, _) => { });
+
+            var item = await engine.StartDownloadAsync(
+                "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=DetailTabsTest",
+                "Detail Tabs Test",
+                tempDl);
+
+            Assert.True(item.IsFilesTabActive);
+            Assert.False(item.IsPeersTabActive);
+            Assert.False(item.IsTrackersTabActive);
+
+            await vm.ToggleExpandFilesCommand.ExecuteAsync(item);
+            Assert.True(item.IsFilesExpanded);
+
+            await vm.SelectPeersTabCommand.ExecuteAsync(item);
+            Assert.True(item.IsPeersTabActive);
+
+            await vm.SelectTrackersTabCommand.ExecuteAsync(item);
+            Assert.True(item.IsTrackersTabActive);
+            Assert.True(item.TrackerCount > 0);
+            Assert.NotEmpty(item.Trackers);
+
+            await vm.CopyMagnetCommand.ExecuteAsync(item);
+            Assert.True(item.IsCopied);
+            Assert.Equal("check", item.CopyIconKind);
+
+            await engine.RemoveDownloadAsync(item.Id, deleteData: true);
+        }
+        finally
+        {
+            await engine.DisposeAsync();
+            try { Directory.Delete(tempAppData, recursive: true); } catch { }
+            try { Directory.Delete(tempDl, recursive: true); } catch { }
+        }
+    }
+
     private sealed class FakePlatformHost : IAppPlatformHost
     {
         public bool IsMacOS => false;

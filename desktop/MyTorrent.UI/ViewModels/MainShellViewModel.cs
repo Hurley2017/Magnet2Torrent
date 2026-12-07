@@ -53,9 +53,15 @@ public sealed partial class MainShellViewModel : ObservableObject
     [ObservableProperty] private bool _isDownloadingProviderUpdate;
 
     // Multi-file torrent episode picker overlay (cancellation-safe)
+    private List<MediaFileOption> _allFilePickerOptions = new();
     [ObservableProperty] private bool _isFilePickerVisible;
     [ObservableProperty] private string _filePickerTitle = "Choose Media File";
+    [ObservableProperty] private string _filePickerSearchQuery = string.Empty;
+    [ObservableProperty] private bool _showFilePickerSearch;
     public ObservableCollection<MediaFileOption> FilePickerOptions { get; } = new();
+
+    // Global Drag-and-Drop visual overlay
+    [ObservableProperty] private bool _isGlobalDragOver;
 
     // Quick Open Magnet modal overlay
     [ObservableProperty] private bool _isMagnetModalVisible;
@@ -71,7 +77,15 @@ public sealed partial class MainShellViewModel : ObservableObject
     public bool IsSettingsTab => ActiveTab == "Settings";
     public bool HasActiveDownloadBadge => ActiveDownloadCount > 0;
     public bool IsMacOS => _platformHost.IsMacOS;
+    public Avalonia.Thickness SidebarTopMargin => _platformHost.IsMacOS
+        ? new Avalonia.Thickness(10, 42, 10, 12)
+        : new Avalonia.Thickness(10, 14, 10, 12);
+    public Avalonia.Thickness WorkspaceTopMargin => OperatingSystem.IsWindows()
+        ? new Avalonia.Thickness(0, 34, 0, 0)
+        : new Avalonia.Thickness(0, 16, 0, 0);
     public double SidebarWidth => IsSidebarCollapsed ? 64 : 228;
+
+    public event Action? FocusSearchRequested;
 
     public MainShellViewModel(
         SettingsService settingsService,
@@ -151,6 +165,76 @@ public sealed partial class MainShellViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsConfirmDialogVisible));
         OnPropertyChanged(nameof(ConfirmDialogHasSecondary));
+    }
+    partial void OnFilePickerSearchQueryChanged(string value) => RefreshFilePickerOptions();
+
+    private void RefreshFilePickerOptions()
+    {
+        var q = (FilePickerSearchQuery ?? string.Empty).Trim();
+        FilePickerOptions.Clear();
+        foreach (var opt in _allFilePickerOptions)
+        {
+            if (string.IsNullOrEmpty(q) ||
+                opt.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                opt.RelativePath.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                FilePickerOptions.Add(opt);
+            }
+        }
+    }
+
+    public bool HandleGlobalKey(string keyName, bool ctrlOrMeta, bool shift)
+    {
+        if (keyName == "Escape")
+        {
+            if (IsConfirmDialogVisible)
+            {
+                ConfirmDialogCancel();
+                return true;
+            }
+            if (IsMagnetModalVisible)
+            {
+                CloseMagnetModal();
+                return true;
+            }
+            if (IsFilePickerVisible)
+            {
+                CancelFilePicker();
+                return true;
+            }
+            return false;
+        }
+
+        if (!ctrlOrMeta) return false;
+
+        switch (keyName)
+        {
+            case "F":
+                ActiveTab = "Search";
+                FocusSearchRequested?.Invoke();
+                return true;
+            case "L":
+                OpenMagnetModal();
+                return true;
+            case "O":
+                _ = OpenTorrentFilePromptAsync();
+                return true;
+            case "D1":
+            case "NumPad1":
+                ActiveTab = "Search";
+                return true;
+            case "D2":
+            case "NumPad2":
+                ActiveTab = "Downloads";
+                return true;
+            case "D3":
+            case "NumPad3":
+            case "OemComma":
+                ActiveTab = "Settings";
+                return true;
+            default:
+                return false;
+        }
     }
 
     public async Task InitializeAsync()
@@ -382,10 +466,11 @@ public sealed partial class MainShellViewModel : ObservableObject
 
         Dispatcher.UIThread.Post(() =>
         {
+            _allFilePickerOptions = options.ToList();
             FilePickerTitle = title;
-            FilePickerOptions.Clear();
-            foreach (var opt in options)
-                FilePickerOptions.Add(opt);
+            FilePickerSearchQuery = string.Empty;
+            ShowFilePickerSearch = _allFilePickerOptions.Count > 5;
+            RefreshFilePickerOptions();
             IsFilePickerVisible = true;
         });
 

@@ -287,6 +287,36 @@ public sealed class TorrentEngineService : IAsyncDisposable
         return $"{days}d {hours % 24}h";
     }
 
+    private static (long TotalBytes, long DownloadedBytes, double ProgressPct, bool IsComplete, bool HasSelectedFiles) ComputeSelectedTransferStats(TorrentManager mgr)
+    {
+        if (mgr.HasMetadata && mgr.Files.Count > 0)
+        {
+            var selected = mgr.Files.Where(f => f.Priority != Priority.DoNotDownload).ToList();
+            if (selected.Count == 0)
+                return (0, 0, 0, false, false);
+
+            var total = selected.Sum(f => f.Length);
+            var allDone = mgr.Complete || selected.All(f => f.BitField.AllTrue);
+            var got = allDone
+                ? total
+                : Math.Clamp(
+                    selected.Sum(f => f.BitField.AllTrue
+                        ? f.Length
+                        : (long)Math.Round(f.Length * Math.Clamp(f.BitField.PercentComplete / 100.0, 0.0, 1.0))),
+                    0,
+                    total);
+            var pct = total > 0 ? Math.Round((double)got / total * 100.0, 1) : 100.0;
+            return (total, got, pct, allDone, true);
+        }
+
+        var fallbackTotal = mgr.Torrent?.Size ?? 0;
+        var fallbackGot = fallbackTotal > 0
+            ? ComputeDownloadedBytes(fallbackTotal, mgr.Progress, mgr.Complete)
+            : mgr.Monitor.DataBytesReceived;
+        var fallbackComplete = mgr.Complete || mgr.Progress >= 100.0;
+        return (fallbackTotal, fallbackGot, Math.Round(mgr.Progress, 1), fallbackComplete, true);
+    }
+
     public AggregateDownloadStats GetAggregateStats()
     {
         var totalCount = Downloads.Count;
@@ -321,16 +351,19 @@ public sealed class TorrentEngineService : IAsyncDisposable
 
             if (!mgr.Complete)
             {
-                var size = mgr.Torrent?.Size ?? 0;
-                if (size > 0)
+                var stats = ComputeSelectedTransferStats(mgr);
+                if (stats.HasSelectedFiles && !stats.IsComplete)
                 {
-                    weightedTotalBytes += size;
-                    weightedDoneBytes += ComputeDownloadedBytes(size, mgr.Progress, mgr.Complete);
-                }
-                else
-                {
-                    fallbackPctSum += Math.Clamp(mgr.Progress, 0, 100);
-                    fallbackPctCount++;
+                    if (stats.TotalBytes > 0)
+                    {
+                        weightedTotalBytes += stats.TotalBytes;
+                        weightedDoneBytes += stats.DownloadedBytes;
+                    }
+                    else
+                    {
+                        fallbackPctSum += Math.Clamp(stats.ProgressPct, 0, 100);
+                        fallbackPctCount++;
+                    }
                 }
             }
         }
@@ -967,6 +1000,246 @@ public sealed class TorrentEngineService : IAsyncDisposable
         }
     }
 
+    public IReadOnlyList<DownloadFileItem> GetDownloadFiles(string id)
+    {
+        if (!_downloadManagers.TryGetValue(id, out var mgr) || !mgr.HasMetadata)
+            return Array.Empty<DownloadFileItem>();
+
+        return mgr.Files
+            .Select((f, idx) => new DownloadFileItem
+            {
+                DownloadId = id,
+                FileIndex = idx,
+                RelativePath = f.Path,
+                SizeFormatted = SearchService.HumanizeSize(f.Length),
+                ProgressPct = Math.Round(f.BitField.PercentComplete, 1),
+                IsIncluded = f.Priority != Priority.DoNotDownload
+            })
+            .ToList();
+    }
+
+    public async Task SetDownloadFileIncludedAsync(string id, int fileIndex, bool include)
+    {
+        if (!_downloadManagers.TryGetValue(id, out var mgr) || !mgr.HasMetadata)
+            return;
+        if (fileIndex < 0 || fileIndex >= mgr.Files.Count)
+            return;
+
+        await mgr.SetFilePriorityAsync(mgr.Files[fileIndex], include ? Priority.Normal : Priority.DoNotDownload);
+        var vm = FindDownloadViewModel(id);
+        if (vm != null)
+            RunOnUiThread(() => ApplyDownloadMetricsToViewModel(vm, mgr));
+    }
+
+    public async Task SetAllDownloadFilesIncludedAsync(string id, bool include)
+    {
+        if (!_downloadManagers.TryGetValue(id, out var mgr) || !mgr.HasMetadata)
+            return;
+
+        var priority = include ? Priority.Normal : Priority.DoNotDownload;
+        foreach (var file in mgr.Files)
+            await mgr.SetFilePriorityAsync(file, priority);
+
+        var vm = FindDownloadViewModel(id);
+        if (vm != null)
+        {
+            RunOnUiThread(() =>
+            {
+                foreach (var item in vm.Files)
+                    item.IsIncluded = include;
+                ApplyDownloadMetricsToViewModel(vm, mgr);
+            });
+        }
+    }
+
+    public async Task RefreshDownloadDetailsAsync(string id)
+    {
+        if (!_downloadManagers.TryGetValue(id, out var mgr)) return;
+        var vm = FindDownloadViewModel(id);
+        if (vm == null) return;
+
+        List<PeerId>? connectedPeers = null;
+        try
+        {
+            connectedPeers = await mgr.GetPeersAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Ignore transient peer snapshot errors
+        }
+
+        RunOnUiThread(() =>
+        {
+            SyncDownloadFilesToViewModel(vm, mgr);
+            SyncDownloadTrackersToViewModel(vm, mgr);
+            if (connectedPeers != null)
+                SyncDownloadPeersToViewModel(vm, mgr, connectedPeers);
+        });
+    }
+
+    public async Task ReannounceTrackersAsync(string id)
+    {
+        if (!_downloadManagers.TryGetValue(id, out var mgr)) return;
+        TriggerPeerDiscovery(mgr);
+        await RefreshDownloadDetailsAsync(id);
+    }
+
+    private static void SyncDownloadFilesToViewModel(DownloadItemViewModel vm, TorrentManager mgr)
+    {
+        if (!mgr.HasMetadata || mgr.Files.Count == 0) return;
+        if (vm.Files.Count != mgr.Files.Count)
+        {
+            vm.Files.Clear();
+            for (var i = 0; i < mgr.Files.Count; i++)
+            {
+                var f = mgr.Files[i];
+                vm.Files.Add(new DownloadFileItem
+                {
+                    DownloadId = vm.Id,
+                    FileIndex = i,
+                    RelativePath = f.Path,
+                    SizeFormatted = SearchService.HumanizeSize(f.Length),
+                    ProgressPct = Math.Round(f.BitField.PercentComplete, 1),
+                    IsIncluded = f.Priority != Priority.DoNotDownload
+                });
+            }
+            vm.NotifyFilesCountChanged();
+        }
+        else
+        {
+            for (var i = 0; i < mgr.Files.Count; i++)
+            {
+                vm.Files[i].ProgressPct = Math.Round(mgr.Files[i].BitField.PercentComplete, 1);
+                vm.Files[i].IsIncluded = mgr.Files[i].Priority != Priority.DoNotDownload;
+            }
+        }
+    }
+
+    private static void SyncDownloadPeersToViewModel(DownloadItemViewModel vm, TorrentManager mgr, IReadOnlyList<PeerId> connectedPeers)
+    {
+        var seeders = mgr.Peers.Seeds;
+        var leechers = mgr.Peers.Leechs;
+        var available = mgr.Peers.Available;
+        var connectedSeeders = connectedPeers.Count(p => p.IsSeeder);
+        var totalConnected = connectedPeers.Count;
+        var effectiveSeeders = Math.Max(seeders, connectedSeeders);
+        var effectiveSwarm = Math.Max(1, effectiveSeeders + Math.Max(leechers, totalConnected - connectedSeeders));
+
+        vm.ConnectedPeerCount = totalConnected;
+        vm.SeederRatioPct = totalConnected > 0 || seeders > 0
+            ? Math.Round(Math.Clamp((double)effectiveSeeders / effectiveSwarm * 100.0, 0, 100), 1)
+            : 0;
+        vm.PeerMapSummary = $"Connected: {totalConnected} ({connectedSeeders} seeders) · Swarm Seeds: {seeders} · Leechers: {leechers} · Known: {available}";
+
+        vm.Peers.Clear();
+        foreach (var peer in connectedPeers
+                     .OrderByDescending(p => p.Monitor.DownloadRate)
+                     .ThenByDescending(p => p.IsSeeder)
+                     .ThenByDescending(p => p.BitField.PercentComplete))
+        {
+            var endpoint = peer.Uri?.Authority ?? peer.Uri?.ToString() ?? "Unknown";
+            var client = string.IsNullOrWhiteSpace(peer.ClientApp.Client.ToString())
+                ? "Unknown"
+                : peer.ClientApp.ShortId;
+            var clientDisplay = !string.IsNullOrWhiteSpace(peer.ClientApp.Client.ToString()) && peer.ClientApp.Client.ToString() != "Unknown"
+                ? peer.ClientApp.Client.ToString()
+                : client;
+
+            vm.Peers.Add(new DownloadPeerItem(
+                Endpoint: endpoint,
+                Client: clientDisplay,
+                Role: peer.IsSeeder ? "Seeder" : "Leecher",
+                IsSeeder: peer.IsSeeder,
+                ProgressLabel: $"{peer.BitField.PercentComplete:0.0}%",
+                DownloadRateText: $"↓ {HumanizeBytesZeroSafe(peer.Monitor.DownloadRate)}/s",
+                UploadRateText: $"↑ {HumanizeBytesZeroSafe(peer.Monitor.UploadRate)}/s",
+                Direction: peer.ConnectionDirection.ToString()));
+        }
+    }
+
+    private static void SyncDownloadTrackersToViewModel(DownloadItemViewModel vm, TorrentManager mgr)
+    {
+        var list = new List<DownloadTrackerItem>();
+        foreach (var tier in mgr.TrackerManager.Tiers)
+        {
+            foreach (var tr in tier.Trackers)
+            {
+                var statusStr = tr.Status.ToString();
+                var isWorking = tr.Status == MonoTorrent.Trackers.TrackerState.Ok;
+                var isError = tr.Status is MonoTorrent.Trackers.TrackerState.InvalidResponse or MonoTorrent.Trackers.TrackerState.Offline;
+                var lastAnnounce = tr.TimeSinceLastAnnounce > TimeSpan.FromDays(365)
+                    ? "Pending"
+                    : tr.TimeSinceLastAnnounce.TotalSeconds < 60
+                        ? $"{(int)tr.TimeSinceLastAnnounce.TotalSeconds}s ago"
+                        : $"{(int)tr.TimeSinceLastAnnounce.TotalMinutes}m ago";
+                var msg = !string.IsNullOrWhiteSpace(tr.FailureMessage)
+                    ? tr.FailureMessage
+                    : tr.WarningMessage ?? string.Empty;
+
+                list.Add(new DownloadTrackerItem(
+                    Url: tr.Uri.AbsoluteUri,
+                    Status: statusStr,
+                    IsWorking: isWorking,
+                    IsError: isError,
+                    LastAnnounceText: lastAnnounce,
+                    Message: msg));
+            }
+        }
+
+        vm.TrackerCount = list.Count;
+        vm.Trackers.Clear();
+        foreach (var item in list.OrderByDescending(t => t.IsWorking).ThenBy(t => t.IsError).ThenBy(t => t.Url))
+            vm.Trackers.Add(item);
+    }
+
+    private void ApplyDownloadMetricsToViewModel(DownloadItemViewModel vm, TorrentManager mgr)
+    {
+        var realName = mgr.Torrent?.Name;
+        if (!string.IsNullOrWhiteSpace(realName) && vm.Name != realName && vm.Name.Length < 45)
+            vm.Name = realName;
+        else if (!string.IsNullOrWhiteSpace(realName) && vm.Name == vm.Id)
+            vm.Name = realName;
+
+        var selectedStats = ComputeSelectedTransferStats(mgr);
+        vm.ProgressPct = selectedStats.ProgressPct;
+        vm.IsComplete = selectedStats.HasSelectedFiles && selectedStats.IsComplete;
+        var isUserPaused = _pausedDownloadIds.Contains(vm.Id);
+        vm.IsPaused = isUserPaused || mgr.State is TorrentState.Paused or TorrentState.Stopped;
+        vm.IsError = mgr.State == TorrentState.Error;
+        vm.StateText = !selectedStats.HasSelectedFiles && mgr.HasMetadata
+            ? "Skipped (0 files)"
+            : mgr.State switch
+            {
+                TorrentState.Metadata => isUserPaused ? "Paused" : "Fetching Metadata",
+                TorrentState.Hashing => "Checking",
+                TorrentState.Downloading => vm.IsComplete ? "Completed" : "Downloading",
+                TorrentState.Seeding => "Completed · Seeding",
+                TorrentState.Paused => "Paused",
+                TorrentState.Stopped => vm.IsComplete ? "Completed" : (isUserPaused ? "Paused" : "Stopped"),
+                TorrentState.Error => $"Error: {mgr.Error?.Reason}",
+                _ => isUserPaused ? "Paused" : mgr.State.ToString()
+            };
+
+        vm.TotalBytes = selectedStats.TotalBytes;
+        vm.DownloadedBytes = selectedStats.DownloadedBytes;
+        vm.DownloadRateBytes = mgr.Monitor.DownloadRate;
+        vm.UploadRateBytes = mgr.Monitor.UploadRate;
+        vm.SizeText = !selectedStats.HasSelectedFiles && mgr.HasMetadata
+            ? "0 B / 0 B selected"
+            : selectedStats.TotalBytes > 0
+                ? $"{HumanizeBytesZeroSafe(selectedStats.DownloadedBytes)} / {HumanizeBytesZeroSafe(selectedStats.TotalBytes)}"
+                : "Metadata pending…";
+
+        vm.SpeedText = $"↓ {HumanizeBytesZeroSafe(mgr.Monitor.DownloadRate)}/s  ·  ↑ {HumanizeBytesZeroSafe(mgr.Monitor.UploadRate)}/s";
+        vm.EtaText = !selectedStats.HasSelectedFiles && mgr.HasMetadata
+            ? "—"
+            : FormatEta(Math.Max(0, selectedStats.TotalBytes - selectedStats.DownloadedBytes), mgr.Monitor.DownloadRate, vm.IsComplete, vm.IsPaused);
+        vm.PeersText = $"Seeds: {mgr.Peers.Seeds} · Peers: {mgr.OpenConnections}";
+        vm.CanPlay = mgr.HasMetadata && mgr.Files.Any(f => IsStreamableMediaFile(f.Path));
+        vm.TrackerCount = mgr.TrackerManager.Tiers.Sum(t => t.Trackers.Count);
+        vm.ConnectedPeerCount = mgr.OpenConnections;
+    }
+
     public string? GetPrimaryDownloadedPath(string id)
     {
         if (!_downloadManagers.TryGetValue(id, out var mgr))
@@ -1516,44 +1789,28 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 {
                     if (!_downloadManagers.TryGetValue(vm.Id, out var mgr)) continue;
 
-                    var realName = mgr.Torrent?.Name;
-                    if (!string.IsNullOrWhiteSpace(realName) && vm.Name != realName && vm.Name.Length < 45)
-                        vm.Name = realName;
-                    else if (!string.IsNullOrWhiteSpace(realName) && vm.Name == vm.Id)
-                        vm.Name = realName;
+                    ApplyDownloadMetricsToViewModel(vm, mgr);
 
-                    vm.ProgressPct = Math.Round(mgr.Progress, 1);
-                    vm.IsComplete = mgr.Complete || mgr.Progress >= 100.0;
-                    var isUserPaused = _pausedDownloadIds.Contains(vm.Id);
-                    vm.IsPaused = isUserPaused || mgr.State is TorrentState.Paused or TorrentState.Stopped;
-                    vm.StateText = mgr.State switch
+                    if (vm.IsFilesExpanded)
                     {
-                        TorrentState.Metadata => isUserPaused ? "Paused" : "Fetching Metadata",
-                        TorrentState.Hashing => "Checking",
-                        TorrentState.Downloading => vm.IsComplete ? "Completed" : "Downloading",
-                        TorrentState.Seeding => "Completed · Seeding",
-                        TorrentState.Paused => "Paused",
-                        TorrentState.Stopped => vm.IsComplete ? "Completed" : (isUserPaused ? "Paused" : "Stopped"),
-                        TorrentState.Error => $"Error: {mgr.Error?.Reason}",
-                        _ => isUserPaused ? "Paused" : mgr.State.ToString()
-                    };
-
-                    var totalBytes = mgr.Torrent?.Size ?? 0;
-                    var gotBytes = totalBytes > 0
-                        ? ComputeDownloadedBytes(totalBytes, mgr.Progress, vm.IsComplete)
-                        : mgr.Monitor.DataBytesReceived;
-                    vm.TotalBytes = totalBytes;
-                    vm.DownloadedBytes = gotBytes;
-                    vm.DownloadRateBytes = mgr.Monitor.DownloadRate;
-                    vm.UploadRateBytes = mgr.Monitor.UploadRate;
-                    vm.SizeText = totalBytes > 0
-                        ? $"{HumanizeBytesZeroSafe(gotBytes)} / {HumanizeBytesZeroSafe(totalBytes)}"
-                        : "Metadata pending…";
-
-                    vm.SpeedText = $"↓ {HumanizeBytesZeroSafe(mgr.Monitor.DownloadRate)}/s  ·  ↑ {HumanizeBytesZeroSafe(mgr.Monitor.UploadRate)}/s";
-                    vm.EtaText = FormatEta(Math.Max(0, totalBytes - gotBytes), mgr.Monitor.DownloadRate, vm.IsComplete, vm.IsPaused);
-                    vm.PeersText = $"Seeds: {mgr.Peers.Seeds} · Peers: {mgr.OpenConnections}";
-                    vm.CanPlay = mgr.HasMetadata && mgr.Files.Any(f => IsStreamableMediaFile(f.Path));
+                        SyncDownloadFilesToViewModel(vm, mgr);
+                        if (vm.IsTrackersTabActive)
+                            SyncDownloadTrackersToViewModel(vm, mgr);
+                        if (vm.IsPeersTabActive)
+                        {
+                            var capturedVm = vm;
+                            var capturedMgr = mgr;
+                            _ = Task.Run(async () =>
+                            {
+                                try
+                                {
+                                    var peers = await capturedMgr.GetPeersAsync().ConfigureAwait(false);
+                                    RunOnUiThread(() => SyncDownloadPeersToViewModel(capturedVm, capturedMgr, peers));
+                                }
+                                catch { }
+                            });
+                        }
+                    }
                 }
 
                 AggregateStatsUpdated?.Invoke(GetAggregateStats());

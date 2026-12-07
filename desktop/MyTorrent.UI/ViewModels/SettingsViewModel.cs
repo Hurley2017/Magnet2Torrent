@@ -6,6 +6,11 @@ using MyTorrent.UI.Services;
 
 namespace MyTorrent.UI.ViewModels;
 
+public sealed record LanguageOption(string Code, string DisplayName)
+{
+    public override string ToString() => DisplayName;
+}
+
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly SettingsService _settingsService;
@@ -28,6 +33,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _preferredSubtitleLang = "eng";
     [ObservableProperty] private string _closeToTrayBehavior = "WhenActive";
 
+    // Dirty state tracking
+    private bool _isLoadingSettings;
+    [ObservableProperty] private bool _hasUnsavedChanges;
+
     // Provider Config OTA state
     [ObservableProperty] private string _providerConfigUrl = string.Empty;
     [ObservableProperty] private string _activeProviderVersion = "1.0.0";
@@ -39,7 +48,21 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public IReadOnlyList<string> ThemeModes { get; } = ["System", "Dark", "Light"];
     public IReadOnlyList<string> CloseBehaviors { get; } = ["WhenActive", "Always", "Never"];
+    public IReadOnlyList<LanguageOption> LanguageOptions { get; } =
+    [
+        new("eng", "English (eng)"),
+        new("jpn", "Japanese (jpn)"),
+        new("spa", "Spanish (spa)"),
+        new("fra", "French (fra)"),
+        new("deu", "German (deu)"),
+        new("hin", "Hindi (hin)"),
+        new("kor", "Korean (kor)"),
+        new("und", "Any / Undetermined (und)")
+    ];
     public IReadOnlyList<string> LanguagePresets { get; } = ["eng", "jpn", "spa", "fra", "deu", "hin", "kor", "und"];
+
+    [ObservableProperty] private LanguageOption? _selectedAudioLanguage;
+    [ObservableProperty] private LanguageOption? _selectedSubtitleLanguage;
 
     public SettingsViewModel(
         SettingsService settingsService,
@@ -69,16 +92,68 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void LoadFromSettings()
     {
-        DownloadDirectory = _settings.DownloadDirectory;
-        ThemeMode = _settings.ThemeMode;
-        MaxDownloadRateKBps = _settings.MaxDownloadRateKBps;
-        MaxUploadRateKBps = _settings.MaxUploadRateKBps;
-        MaxConnections = _settings.MaxConnections;
-        HardwareDecoding = _settings.HardwareDecoding;
-        PreferredAudioLang = _settings.PreferredAudioLang;
-        PreferredSubtitleLang = _settings.PreferredSubtitleLang;
-        CloseToTrayBehavior = _settings.CloseToTrayBehavior;
-        ProviderConfigUrl = _settings.ProviderConfigUrl;
+        _isLoadingSettings = true;
+        try
+        {
+            DownloadDirectory = _settings.DownloadDirectory;
+            ThemeMode = _settings.ThemeMode;
+            MaxDownloadRateKBps = _settings.MaxDownloadRateKBps;
+            MaxUploadRateKBps = _settings.MaxUploadRateKBps;
+            MaxConnections = _settings.MaxConnections;
+            HardwareDecoding = _settings.HardwareDecoding;
+            PreferredAudioLang = _settings.PreferredAudioLang;
+            PreferredSubtitleLang = _settings.PreferredSubtitleLang;
+            SelectedAudioLanguage = LanguageOptions.FirstOrDefault(l => string.Equals(l.Code, PreferredAudioLang, StringComparison.OrdinalIgnoreCase)) ?? LanguageOptions[0];
+            SelectedSubtitleLanguage = LanguageOptions.FirstOrDefault(l => string.Equals(l.Code, PreferredSubtitleLang, StringComparison.OrdinalIgnoreCase)) ?? LanguageOptions[0];
+            CloseToTrayBehavior = _settings.CloseToTrayBehavior;
+            ProviderConfigUrl = _settings.ProviderConfigUrl;
+            HasUnsavedChanges = false;
+        }
+        finally
+        {
+            _isLoadingSettings = false;
+        }
+    }
+
+    private void MarkDirtyIfLoaded()
+    {
+        if (_isLoadingSettings) return;
+        HasUnsavedChanges =
+            !string.Equals((DownloadDirectory ?? string.Empty).Trim(), _settings.DownloadDirectory, StringComparison.Ordinal) ||
+            !string.Equals(ThemeMode, _settings.ThemeMode, StringComparison.Ordinal) ||
+            MaxDownloadRateKBps != _settings.MaxDownloadRateKBps ||
+            MaxUploadRateKBps != _settings.MaxUploadRateKBps ||
+            MaxConnections != _settings.MaxConnections ||
+            HardwareDecoding != _settings.HardwareDecoding ||
+            !string.Equals(PreferredAudioLang, _settings.PreferredAudioLang, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(PreferredSubtitleLang, _settings.PreferredSubtitleLang, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(CloseToTrayBehavior, _settings.CloseToTrayBehavior, StringComparison.Ordinal) ||
+            !string.Equals((ProviderConfigUrl ?? string.Empty).Trim(), _settings.ProviderConfigUrl, StringComparison.Ordinal);
+    }
+
+    partial void OnDownloadDirectoryChanged(string value) => MarkDirtyIfLoaded();
+    partial void OnThemeModeChanged(string value) => MarkDirtyIfLoaded();
+    partial void OnMaxDownloadRateKBpsChanged(int value) => MarkDirtyIfLoaded();
+    partial void OnMaxUploadRateKBpsChanged(int value) => MarkDirtyIfLoaded();
+    partial void OnMaxConnectionsChanged(int value) => MarkDirtyIfLoaded();
+    partial void OnHardwareDecodingChanged(bool value) => MarkDirtyIfLoaded();
+    partial void OnCloseToTrayBehaviorChanged(string value) => MarkDirtyIfLoaded();
+    partial void OnProviderConfigUrlChanged(string value) => MarkDirtyIfLoaded();
+    partial void OnSelectedAudioLanguageChanged(LanguageOption? value)
+    {
+        if (value != null) PreferredAudioLang = value.Code;
+        MarkDirtyIfLoaded();
+    }
+    partial void OnSelectedSubtitleLanguageChanged(LanguageOption? value)
+    {
+        if (value != null) PreferredSubtitleLang = value.Code;
+        MarkDirtyIfLoaded();
+    }
+
+    [RelayCommand]
+    private void DiscardChanges()
+    {
+        LoadFromSettings();
     }
 
     public void RefreshProviderConfigStatus()
@@ -124,6 +199,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             : ProviderConfigUrl.Trim();
 
         _settingsService.Save(_settings);
+        HasUnsavedChanges = false;
         _platformHost.ApplyThemeMode(_settings.ThemeMode);
         _onDownloadDirectoryChanged();
         await _engine.ApplyRuntimeSettingsAsync(_settings);

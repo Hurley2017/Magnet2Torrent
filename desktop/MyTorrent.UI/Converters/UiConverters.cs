@@ -48,3 +48,15 @@ public sealed class StringEqualsConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }
+
+public sealed class IntEqualsMultiConverter : IMultiValueConverter
+{
+    public static readonly IntEqualsMultiConverter Instance = new();
+
+    public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values.Count >= 2 && values[0] is int a && values[1] is int b)
+            return a == b;
+        return false;
+    }
+}
