@@ -15,7 +15,7 @@
 - **`desktop/MyTorrent.Core`** (`net10.0`): Headless, UI-framework-independent torrent engine, search service, OTA provider config manager, HTTP/1.1 Range server, and settings persistence.
 - **`desktop/MyTorrent.UI`** (`net10.0`): Shared Avalonia 12 + `ShadUI` views, ViewModels, Lucide 24×24 vector icon system, dark/light/system theme support, and platform host abstraction (`IAppPlatformHost`).
 - **`desktop/MyTorrent.Desktop`** (`net10.0`): Thin OS host implementing native macOS, Windows, and Linux integrations plus the dedicated `PlayerWindow`.
-- **`desktop/MyTorrent.Tests`** (`net10.0`, xUnit): 35 automated tests (all 20 tests ported from `v3.0.0` plus 15 new tests covering OTA updates, Range buffering, single-instance IPC, `libmpv`, in-player file picking, and streaming piece scheduling).
+- **`desktop/MyTorrent.Tests`** (`net10.0`, xUnit): 57 automated tests covering core search, OTA updates, SSRF/URL guards, Range buffering, single-instance IPC, `libmpv`, in-player file picking, Downloads inspector tabs, and streaming piece scheduling.
 
 ### Native OS Integrations
 - **macOS (`osx-arm64`, `osx-x64`)**: Native `NativeMenu` menu bar, `NSDockTile` active download badge (Objective-C P/Invoke), Finder file reveal (`open -R`), `AcrylicBlur` backdrop, `IActivatableLifetime` `magnet:?` / `.torrent` deep links, live menu-bar active downloads list (title, progress %, speed), and `~/Library/Application Support/MyTorrent` config storage.
@@ -95,7 +95,7 @@ Upgraded from `v3.0.0`'s Windows-only WPF `LibVLCSharp` host (which suffered fro
 | Check | Command | Result |
 | :--- | :--- | :--- |
 | Solution Build | `dotnet build desktop/MyTorrent.Desktop.sln -c Release` | **0 warnings, 0 errors** |
-| Test Suite | `dotnet test desktop/MyTorrent.Desktop.sln -c Release` | **35 / 35 passed** |
+| Test Suite | `dotnet test desktop/MyTorrent.Desktop.sln -c Release` | **57 / 57 passed** |
 | Cross-OS Self-Contained Publishes | `dotnet publish -c Release -r {osx-arm64,win-x64,linux-x64} --self-contained true` | **All 3 succeeded** |
 | Web Portal Build | `cd web && npm run build` | **Succeeded** |
 | Legacy `windows/` Preservation | `git status --short -- windows/` | **Untouched** |

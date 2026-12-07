@@ -49,11 +49,12 @@ function detectClientPlatform(): DetectedPlatform {
   }
   const ua = navigator.userAgent.toLowerCase();
   if (ua.includes('mac')) {
-    const isIntel = ua.includes('intel') && !ua.includes('arm');
+    // Chrome/Safari/Firefox freeze `Intel Mac OS X` in navigator.userAgent on Apple Silicon Macs,
+    // so default primary macOS CTA to Apple Silicon and point Intel users to All Platforms.
     return {
-      label: isIntel ? 'Download for macOS' : 'Download for Mac',
-      url: isIntel ? MACOS_X64_URL : MACOS_ARM64_URL,
-      hint: isIntel ? 'macOS Intel (.dmg)' : 'macOS Apple Silicon (.dmg)',
+      label: 'Download for Mac',
+      url: MACOS_ARM64_URL,
+      hint: 'macOS Apple Silicon (.dmg) · Intel in All OS modal',
     };
   }
   if (ua.includes('win')) {
@@ -858,7 +859,7 @@ export function MagnetSearch() {
               onClick={() => platformsDialogRef.current?.showModal()}
               className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs font-semibold tracking-wide text-zinc-100 uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:border-zinc-500 hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-red-500"
             >
-              All Platforms
+              v4.0.0 · All OS
             </button>
             <a
               href="https://github.com/Hurley2017/Magnet2Torrent"
@@ -968,9 +969,32 @@ export function MagnetSearch() {
           </div>
         )}
 
-        {/* Pre-Search Home: Public-Domain Starters + Index Roster */}
+        {/* Pre-Search Home: v4.0.0 Release Bar + Public-Domain Starters + Index Roster */}
         {!loading && !searchData && (
           <div className="space-y-8">
+            <section
+              aria-label="MyTorrent v4.0.0 release highlights"
+              className="flex flex-wrap items-center justify-between gap-3 border border-zinc-800 bg-[#0e0e13] px-4 py-3 text-xs"
+            >
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+                <span className="shrink-0 bg-red-700 px-2 py-0.5 font-mono text-[10px] font-bold tracking-widest text-white uppercase">
+                  Release v4.0.0
+                </span>
+                <p className="text-zinc-200">
+                  Cross-platform <strong className="font-semibold text-white">macOS · Windows · Linux</strong> desktop app with zero-copy GPU{' '}
+                  <strong className="font-semibold text-white">libmpv</strong> player, two-stage stream buffer bar, Downloads inspector &amp; OTA{' '}
+                  <code className="font-mono text-red-300">providers.json</code>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => platformsDialogRef.current?.showModal()}
+                className="shrink-0 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-[11px] font-semibold text-zinc-100 uppercase transition hover:border-red-500 hover:text-white"
+              >
+                Downloads &amp; Features
+              </button>
+            </section>
+
             <section aria-label="Public-domain starter queries" className="space-y-2.5">
               <h2 className="font-mono text-xs font-bold tracking-widest text-zinc-300 uppercase">
                 Public-Domain &amp; Open-Source Examples
@@ -1363,7 +1387,7 @@ export function MagnetSearch() {
         <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-5 py-3.5">
           <div>
             <span className="font-mono text-[10px] font-bold tracking-widest text-red-400 uppercase">
-              Desktop v4.0
+              Desktop v4.0.0
             </span>
             <h1 id="platforms-dialog-title" className="text-lg font-bold text-white">
               MyTorrent Cross-Platform App
@@ -1382,11 +1406,31 @@ export function MagnetSearch() {
 
         <div className="space-y-4 p-5 text-xs text-zinc-300">
           <p className="leading-relaxed">
-            Native desktop app for <strong className="text-white">Windows, macOS &amp; Linux</strong>{' '}
-            with progressive multi-source search, built-in libmpv stream player (VLC shortcuts,
-            buffered seek bar, audio/subtitle switching, live Save to Downloads), and OTA{' '}
+            Native <strong className="text-white">Windows, macOS &amp; Linux</strong> desktop app
+            with progressive 11-source search, zero-copy GPU <strong className="text-white">libmpv</strong> streaming
+            (two-stage buffer bar, keyboard shortcut cheatsheet, audio/subtitle switching, live Save to
+            Downloads), Downloads inspector, and user-confirmed OTA{' '}
             <code>providers.json</code> updates.
           </p>
+
+          <div className="grid gap-2 border border-zinc-800 bg-zinc-950 p-3 text-[11px] text-zinc-300 sm:grid-cols-2">
+            <div>
+              <span className="font-mono font-bold text-red-400">01 // </span>
+              <strong className="text-white">Avalonia 12 Native UI:</strong> macOS Dock/Menu, Windows Taskbar/Mica, Linux AppImage
+            </div>
+            <div>
+              <span className="font-mono font-bold text-red-400">02 // </span>
+              <strong className="text-white">GPU libmpv Player:</strong> Two-stage buffer bar, mid-playback loader, MKV tail-seek
+            </div>
+            <div>
+              <span className="font-mono font-bold text-red-400">03 // </span>
+              <strong className="text-white">Downloads Inspector:</strong> Selective file checkboxes, live Peer Map &amp; Trackers tab
+            </div>
+            <div>
+              <span className="font-mono font-bold text-red-400">04 // </span>
+              <strong className="text-white">11 OTA Sources:</strong> YTS &amp; Torrentio added with SHA-256 &amp; SSRF hardening
+            </div>
+          </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2">
             <a

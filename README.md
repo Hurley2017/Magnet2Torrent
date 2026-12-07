@@ -6,6 +6,13 @@
 
 A fast, lightweight **cross-platform desktop BitTorrent search, zero-copy GPU video streamer, and download client** (`desktop/`) for **macOS, Windows, and Linux**, paired with a Next.js **Web search portal** (`web/`) powered by a shared, OTA-updatable `providers.json` catalog.
 
+> [!TIP]
+> ### ✨ What's New in v4.0.0
+> - **Cross-Platform Avalonia 12 + ShadUI Desktop App**: Native builds for **macOS (Apple Silicon & Intel)**, **Windows x64**, and **Linux x64** (`.AppImage` & `.tar.gz`), alongside dark/light/system themes and global drag-and-drop.
+> - **Zero-Copy GPU `libmpv` Stream Player**: Single-window OpenGL playback with **two-stage stream buffer bar** (verified consumable vs. in-progress chunks), **debounced mid-playback loader**, hover seek preview, cursor auto-hide, MKV tail-seek priority, shortcut cheatsheet (`H`/`?`), and live **Save to Downloads**.
+> - **Upgraded Downloads Inspector**: Status filter pills (`All` / `Active` / `Completed` / `Paused`), **Clear Completed**, per-file priority checkboxes (dynamically recalculating size, progress & ETA), live **Peer Map**, and **Trackers** tab with re-announce.
+> - **11 Declarative Sources & OTA `providers.json` (`v1.1.0`)**: Adds **YTS** and IMDb-backed **Torrentio** + non-intrusive user-confirmed hot-reload with strict SSRF, DNS/redirect, and SHA-256 binary verification hardening.
+
 ---
 
 > [!WARNING]
@@ -29,7 +36,7 @@ Built with **.NET 10**, **Avalonia 12 + ShadUI**, **MonoTorrent**, and GPU-compo
   - Automatic **Movie & Series Dossiers** (via Cinemeta + TVMaze) with poster artwork, IMDb rating, runtime, cast, genres, expandable synopsis, Exact-Match partitioning, Sort & Filter pills (`Exact Matches`, `4K / 1080p`, provider filter, inline keyword filter), clickable source status chips, smart streamability detection, and a 3-tier download speed estimate.
   - **User-Confirmed OTA Provider Updates**: Non-intrusive background check surfaces a dismissible top banner whenever a newer `providers.json` is available — hot-reloading new mirrors, selectors, APIs, and public trackers with zero app restart.
 - **Zero-Copy GPU Video Player (`libmpv` + `OpenGlControlBase`)**:
-  - Single-window hardware-accelerated playback (`VideoToolbox` / `D3D11VA` / `VAAPI`) with `bt.2446a` HDR→SDR tone-mapping, display-resolution `libass` subtitles, GPU brightness control, hover seek-time preview, cursor auto-hide, and floating overlay HUD (works seamlessly on macOS, Windows, and Linux Wayland with zero airspace issues).
+  - Single-window hardware-accelerated playback (`VideoToolbox` / `D3D11VA` / `VAAPI`) with `bt.2446a` HDR→SDR tone-mapping, display-resolution `libass` subtitles, GPU brightness control, two-stage buffered seek bar, debounced mid-playback loader, hover seek-time preview, cursor auto-hide, and floating overlay HUD (works seamlessly on macOS, Windows, and Linux Wayland with zero airspace issues).
   - **In-Player Multi-File Picker & Playlist Drawer**: Multi-file torrents automatically surface all playable files inside the player in natural order (`S01E01`, `S01E02`, …) with extension badges, sizes, active-episode highlighting, and instant filtering.
   - **Zero-Interruption Live Save**: Click **Save to Downloads** mid-stream to promote a temporary stream into your permanent Downloads folder without pausing playback.
   - Full keyboard shortcut parity (press `H` or `?` in-player for the cheatsheet): Play / Pause (`Space`), Seek (`Left`/`Right` 10s, `Shift` 3s, `Ctrl` 60s), Volume `0–150%` (`Up`/`Down`), Mute (`M`), Brightness (`Shift+Up`/`Down`, reset `Shift+R`), Audio (`B`), Subtitles (`V`, `+Sub` `.srt`/`.ass`/`.vtt`), Speed (`[`/`]`/`+`), Fullscreen (`F`/`Esc`), Help (`H`/`?`), and Close (`S`).
@@ -40,21 +47,26 @@ Built with **.NET 10**, **Avalonia 12 + ShadUI**, **MonoTorrent**, and GPU-compo
 
 ### Download & Install
 
-Download the installer or package for your OS from [GitHub Releases](https://github.com/Hurley2017/Magnet2Torrent/releases):
-- **macOS (Apple Silicon)**: `MyTorrent-4.0.0-osx-arm64.dmg`
-- **macOS (Intel)**: `MyTorrent-4.0.0-osx-x64.dmg`
-- **Windows (x64)**: `MyTorrent-Setup-4.0.0-win-x64.exe`
+Download the installer or package for your OS from [GitHub Releases](https://github.com/Hurley2017/Magnet2Torrent/releases) (or use the versionless `releases/latest/download/` links on the web portal):
+- **macOS (Apple Silicon)**: `MyTorrent-4.0.0-osx-arm64.dmg` (`MyTorrent-osx-arm64.dmg`)
+- **macOS (Intel)**: `MyTorrent-4.0.0-osx-x64.dmg` (`MyTorrent-osx-x64.dmg`)
+- **Windows (x64)**: `MyTorrent-Setup-4.0.0-win-x64.exe` (`MyTorrent-Setup-win-x64.exe`)
 - **Linux (x64)**: `MyTorrent-4.0.0-linux-x64.AppImage` or `MyTorrent-4.0.0-linux-x64.tar.gz`
+
+**Windows PowerShell Quick Install (`iex`):**
+```powershell
+irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex
+```
 
 ### Build & Run from Source
 
 ```bash
-# 1. Fetch native libmpv runtime (once per OS)
+# 1. Stage native libmpv runtime (once per OS; SHA-256 verified)
 ./desktop/scripts/fetch-libmpv.sh          # macOS (osx-arm64 / osx-x64)
 # pwsh -File desktop/scripts/fetch-libmpv.ps1   # Windows (win-x64)
-# sudo apt install libmpv2                      # Linux (Debian/Ubuntu)
+# sudo apt install libmpv2 patchelf && ./desktop/scripts/fetch-libmpv.sh linux-x64  # Linux (x64)
 
-# 2. Run tests & launch locally
+# 2. Run all 57 xUnit tests & launch locally
 dotnet test desktop/MyTorrent.Desktop.sln -c Release
 dotnet run --project desktop/MyTorrent.Desktop
 ```
@@ -92,6 +104,12 @@ npm run dev
 ```
 
 *(When connecting this repository in the Vercel dashboard, set **Root Directory** to `web`.)*
+
+---
+
+## 🤝 Contributors
+
+Special thanks to **[Sudip Ghosh (@imsudip)](https://github.com/imsudip)** for engineering the `v4.0.0` cross-platform Avalonia 12 migration, zero-copy `libmpv` GPU player, declarative `providers.json` OTA system, Downloads inspector, and CI/security hardening.
 
 ---
 

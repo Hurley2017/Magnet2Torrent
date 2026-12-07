@@ -8,10 +8,12 @@ Text-first editorial-console web portal for [MyTorrent](../README.md) built with
 ## Highlights
 
 - **Mandatory Legal Gate**: Users must review and accept the anti-piracy terms of use before searching
-- **9 Public Sources (All Mode)**: Concurrently searches ThePirateBay, Knaben, TorrentsCSV, LimeTorrents, InternetArchive, Nyaa, SubsPlease, 1337x, and EZTV
-- **Source Telemetry Ledger**: Shows exact hit counts from each source and whether any provider is UP or DOWN/timed out
-- **Automatic Movie & Series Dossier**: Fetches poster artwork, IMDb rating, year, runtime, genres, and cast/synopsis when movie or series releases match
-- **Pure Text UI**: Zero UI icons, no tab icon, red/grey/black/white split-workspace design
+- **11 Public Sources (`web/public/providers.json`)**: Concurrently searches ThePirateBay, Knaben, TorrentsCSV, LimeTorrents, InternetArchive, Nyaa, SubsPlease, 1337x, EZTV, **YTS**, and IMDb-backed **Torrentio**
+- **Desktop-Parity Sorting & Filtering**: Sort by Best Match, Seeds, Size, Newest, or Speed; filter by Exact Match, 4K/1080p, source provider, or inline keyword
+- **Interactive Source Ledger & Speed Badges**: Inspect hit counts/latency/status per provider (`UP`/`DOWN`/`0`) and filter directly from the sidebar
+- **Automatic Movie & Series Dossier**: Fetches poster artwork, IMDb rating, year, runtime, genres, cast, and expandable synopsis
+- **MyTorrent `v4.0.0` Cross-Platform Downloads**: OS-aware download CTA and all-platform installer modal for Windows (`x64`), macOS (`Apple Silicon` & `Intel`), and Linux (`AppImage`)
+- **Pure Editorial Console UI**: Text-first split-workspace layout with dark red/zinc palette
 
 ## Local Development
 

@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'MyTorrent — Search Torrents & Launch Magnet Links',
+  title: 'MyTorrent v4.0.0 — Search Torrents & Cross-Platform P2P Client',
   description:
-    'Fast, text-first web search across public BitTorrent indexes with automatic movie and series metadata. Strictly for legal and open-source distribution.',
+    'Search across 11 public BitTorrent indexes with automatic movie and series dossiers, or download MyTorrent v4.0.0 for Windows, macOS, and Linux with zero-copy GPU libmpv streaming. Strictly for legal and open-source distribution.',
 };
 
 export const viewport: Viewport = {
