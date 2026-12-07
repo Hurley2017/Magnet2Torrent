@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>MyTorrent.Desktop</RootNamespace>
+    <AssemblyName>MyTorrent</AssemblyName>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <Version>4.0.0</Version>
+    <Authors>MyTorrent</Authors>
+    <Product>MyTorrent</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="ShadUI" Version="0.2.4" />
+  </ItemGroup>
+
+  <!-- Conditional per-RID native libmpv runtime bundling (fetched into native/<rid>/ by desktop/scripts/fetch-libmpv.*) -->
+  <ItemGroup Condition="($(RuntimeIdentifier.StartsWith('osx-arm64')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('OSX')) and '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64')) and Exists('native\osx-arm64\libmpv.dylib')">
+    <Content Include="native\osx-arm64\*.dylib" Link="libmpv\osx-arm64\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup Condition="($(RuntimeIdentifier.StartsWith('osx-x64')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('OSX')) and '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'X64')) and Exists('native\osx-x64\libmpv.dylib')">
+    <Content Include="native\osx-x64\*.dylib" Link="libmpv\osx-x64\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup Condition="($(RuntimeIdentifier.StartsWith('win')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows')))) and Exists('native\win-x64\libmpv-2.dll')">
+    <Content Include="native\win-x64\*.dll" Link="libmpv\win-x64\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup Condition="($(RuntimeIdentifier.StartsWith('linux')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux')))) and Exists('native\linux-x64\libmpv.so.2')">
+    <Content Include="native\linux-x64\*.so*" Link="libmpv\linux-x64\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MyTorrent.Core\MyTorrent.Core.csproj" />
+    <ProjectReference Include="..\MyTorrent.UI\MyTorrent.UI.csproj" />
+  </ItemGroup>
+
+</Project>

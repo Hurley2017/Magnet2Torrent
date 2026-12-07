@@ -1,10 +1,10 @@
-# 🧲 MyTorrent (Windows Native App & Web)
+# 🧲 MyTorrent (Cross-Platform Desktop & Web)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64%20%7C%20Web-red.svg)]()
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Web-red.svg)]()
 [![GitHub Release](https://img.shields.io/github/v/release/Hurley2017/Magnet2Torrent)](https://github.com/Hurley2017/Magnet2Torrent/releases)
 
-A lightweight **Windows-native desktop BitTorrent search, dedicated stream player, and download client** (`windows/`), paired with a Next.js **Web search portal** (`web/`).
+A fast, lightweight **cross-platform desktop BitTorrent search, zero-copy GPU video streamer, and download client** (`desktop/`) for **macOS, Windows, and Linux**, paired with a Next.js **Web search portal** (`web/`) powered by a shared, OTA-updatable `providers.json` catalog.
 
 ---
 
@@ -20,45 +20,70 @@ A lightweight **Windows-native desktop BitTorrent search, dedicated stream playe
 
 ---
 
-## 🖥️ Windows Native Application (`windows/`)
+## 🖥️ Desktop Application (`desktop/`)
 
-Built with **.NET 8 WPF**, **MonoTorrent**, and embedded **LibVLCSharp** (`windows/MyTorrent`), packaged as a self-contained Windows installer (`MyTorrent-Setup-3.0.0.exe`) with zero external runtime or VLC install needed:
+Built with **.NET 10**, **Avalonia 12 + ShadUI**, **MonoTorrent**, and GPU-composited **`libmpv`** (`desktop/MyTorrent.Desktop.sln`), shipping self-contained builds for **macOS (Apple Silicon & Intel)**, **Windows x64**, and **Linux x64**:
 
-- **Search Torrents**: Concurrent aggregation across 9 public sources (`ThePirateBay`, `Knaben`, `TorrentsCSV`, `LimeTorrents`, `InternetArchive`, `Nyaa`, `SubsPlease`, `1337x`, `EZTV`) with automatic Movie/Series IMDb dossier, Matched-first sorting, source telemetry ledger, seed/peer pills, and a 3-tier download speed estimate (`Speed: Fast` / `Moderate` / `Slow`) calculated from trackers and seeders.
-- **Dedicated Video Player Window**: Spawns an independent `MyTorrent Player` window that keeps playing even if the main window is minimized/closed to the system tray (closing the main window exits completely when no video is playing). Supports full VLC-style keyboard controls:
-  - Play / Pause (`Space`), Seek Timeline (`Left`/`Right` 10s, `Shift+Left`/`Right` 3s, `Ctrl+Left`/`Right` 60s), Prev / Next Track
-  - Sound Volume (`0–150%`, `Up`/`Down`) + Mute (`M`)
-  - Live Video Brightness Adjustment (`0.5x–1.8x`, `Shift+Up`/`Down`, reset `Shift+R`)
-  - Audio Track (`B`), Built-In & External Subtitle Selector (`V`, `+Sub` `.srt`/`.ass`/`.vtt`), Playback Speed (`[`/`]`/`=`), Fullscreen (`F` / `F11`), and Close (`S`)
-- **Minimal Torrent Downloader**: Download torrents to a chosen folder directly via `magnet:?` links (or Windows `magnet:` protocol handling), with persistent queue, Pause / Resume / Remove, live speeds/progress, Open Folder, and instant playback.
+- **Multi-Source Progressive Search & Media Dossiers**:
+  - Searches across **11 public sources & tracker APIs** (`ThePirateBay`, `Knaben`, `TorrentsCSV`, `YTS`, `Torrentio`, `LimeTorrents`, `InternetArchive`, `Nyaa`, `SubsPlease`, `1337x`, `EZTV`) driven declaratively by `web/public/providers.json`.
+  - Automatic **Movie & Series Dossiers** (via Cinemeta + TVMaze) with poster artwork, IMDb rating, runtime, cast, genres, expandable synopsis, Exact-Match partitioning, Sort & Filter pills (`Exact Matches`, `4K / 1080p`, provider filter, inline keyword filter), clickable source status chips, smart streamability detection, and a 3-tier download speed estimate.
+  - **User-Confirmed OTA Provider Updates**: Non-intrusive background check surfaces a dismissible top banner whenever a newer `providers.json` is available — hot-reloading new mirrors, selectors, APIs, and public trackers with zero app restart.
+- **Zero-Copy GPU Video Player (`libmpv` + `OpenGlControlBase`)**:
+  - Single-window hardware-accelerated playback (`VideoToolbox` / `D3D11VA` / `VAAPI`) with `bt.2446a` HDR→SDR tone-mapping, display-resolution `libass` subtitles, GPU brightness control, hover seek-time preview, cursor auto-hide, and floating overlay HUD (works seamlessly on macOS, Windows, and Linux Wayland with zero airspace issues).
+  - **In-Player Multi-File Picker & Playlist Drawer**: Multi-file torrents automatically surface all playable files inside the player in natural order (`S01E01`, `S01E02`, …) with extension badges, sizes, active-episode highlighting, and instant filtering.
+  - **Zero-Interruption Live Save**: Click **Save to Downloads** mid-stream to promote a temporary stream into your permanent Downloads folder without pausing playback.
+  - Full keyboard shortcut parity (press `H` or `?` in-player for the cheatsheet): Play / Pause (`Space`), Seek (`Left`/`Right` 10s, `Shift` 3s, `Ctrl` 60s), Volume `0–150%` (`Up`/`Down`), Mute (`M`), Brightness (`Shift+Up`/`Down`, reset `Shift+R`), Audio (`B`), Subtitles (`V`, `+Sub` `.srt`/`.ass`/`.vtt`), Speed (`[`/`]`/`+`), Fullscreen (`F`/`Esc`), Help (`H`/`?`), and Close (`S`).
+- **Full-Featured Download Manager & Native OS Integrations**:
+  - Supports `magnet:?` links, `.torrent` files, global window drag-and-drop, and OS protocol/file associations via single-instance IPC.
+  - Status filters (`All`, `Active`, `Completed`, `Paused`), **Clear Completed**, expandable **Files** (with selective checkboxes that dynamically shrink total download size, progress, and ETA), **Peer Map** (live seeders/leechers/rates), and **Trackers** (live status + re-announce), **Stream Now** for playable downloads, and explicit delete confirmation (*Remove & Delete Files* vs *Keep Files*).
+  - Native macOS menu bar active downloads + Dock badge + Finder reveal, Windows Taskbar progress (`ITaskbarList3`) + Mica backdrop, and Linux `xdg-open` + AppImage support.
 
-### Download & Install on Windows
+### Download & Install
 
-1. **Direct Setup Installer (`v3.0.0`)**: Download `MyTorrent-Setup-3.0.0.exe` from [GitHub Releases](https://github.com/Hurley2017/Magnet2Torrent/releases/tag/v3.0.0).
-2. **Or PowerShell One-Liner (`iex`)**:
-   ```powershell
-   irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex
-   ```
+Download the installer or package for your OS from [GitHub Releases](https://github.com/Hurley2017/Magnet2Torrent/releases):
+- **macOS (Apple Silicon)**: `MyTorrent-4.0.0-osx-arm64.dmg`
+- **macOS (Intel)**: `MyTorrent-4.0.0-osx-x64.dmg`
+- **Windows (x64)**: `MyTorrent-Setup-4.0.0-win-x64.exe`
+- **Linux (x64)**: `MyTorrent-4.0.0-linux-x64.AppImage` or `MyTorrent-4.0.0-linux-x64.tar.gz`
 
-### Build Windows App & Setup Installer from Source
+### Build & Run from Source
 
-```powershell
-cd windows
-dotnet test MyTorrent.sln -c Release
-dotnet publish MyTorrent/MyTorrent.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=false
-ISCC.exe installer\MyTorrent.iss
+```bash
+# 1. Fetch native libmpv runtime (once per OS)
+./desktop/scripts/fetch-libmpv.sh          # macOS (osx-arm64 / osx-x64)
+# pwsh -File desktop/scripts/fetch-libmpv.ps1   # Windows (win-x64)
+# sudo apt install libmpv2                      # Linux (Debian/Ubuntu)
+
+# 2. Run tests & launch locally
+dotnet test desktop/MyTorrent.Desktop.sln -c Release
+dotnet run --project desktop/MyTorrent.Desktop
 ```
+
+To publish self-contained binaries for any target OS:
+
+```bash
+dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj -c Release -r osx-arm64 --self-contained true
+dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj -c Release -r win-x64 --self-contained true
+dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj -c Release -r linux-x64 --self-contained true
+```
+
+### Repository Structure
+
+- `desktop/` — Cross-platform desktop app (`MyTorrent.Core`, `MyTorrent.UI`, `MyTorrent.Desktop`, `MyTorrent.Tests`), packaging assets, and `libmpv` setup scripts.
+- `web/` — Next.js web search portal and shared declarative `web/public/providers.json` catalog.
+- `windows/` — Legacy Windows WPF client (archived).
 
 ---
 
 ## 🌐 Web Application (`web/`)
 
-The Web portal provides fast browser search with Next.js App Router serverless API routes ready for **Vercel**, plus direct download link for the Windows native installer:
+The Web portal ([magnet2torrent-iota.vercel.app](https://magnet2torrent-iota.vercel.app/)) provides browser search via Next.js App Router serverless routes ready for **Vercel**, hosts the shared `providers.json` catalog (`/providers.json`), and offers OS-detected downloads for macOS, Windows, and Linux:
 
-- **Concurrent Provider Search** (`/api/search`) across all 9 public sources with live fetch counts & up/down ledger
-- **Automatic Movie & Series Details**: Fetches poster artwork, IMDb rating, runtime, genres, and synopsis
+- **Concurrent Provider Search** (`/api/search`) powered by `web/public/providers.json` (including `YTS` and IMDb-backed `Torrentio`) with clickable Source Ledger & speed tier badges
+- **Desktop-Parity Filtering & Sorting**: Sort by Best Match, Seeds, Size, Newest, or Speed; filter by Exact Match, 4K/1080p, provider, or inline keyword
+- **Automatic Movie & Series Dossiers**: Fetches poster artwork, IMDb rating, runtime, genres, cast, and expandable synopsis
 - **On-Demand Magnet Resolution** (`/api/magnet`) with SSRF allowlist protection
-- **One-Click Windows `Download App`** button in header + expandable info strip
+- **OS-Aware Desktop Downloads** in header + native modal for all platforms & PowerShell installer
 
 ```bash
 cd web

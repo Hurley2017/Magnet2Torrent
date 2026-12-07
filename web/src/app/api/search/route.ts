@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { searchAllProviders } from '@/lib/providers';
+import { searchAllProviders, searchStremioProvidersByImdb } from '@/lib/providers';
 import {
   partitionAndSortResults,
   prefetchMediaCandidates,
@@ -33,15 +33,31 @@ export async function GET(request: NextRequest) {
       prefetchMediaCandidates(query),
     ]);
 
-    const media = await resolveMatchedMedia(candidates, searchOut.results);
-    const results = partitionAndSortResults(searchOut.results, media);
+    const stremioOuts = await searchStremioProvidersByImdb(
+      candidates?.movie?.id,
+      candidates?.series?.id
+    );
+    const stremioItems = stremioOuts.flatMap((o) => o.items);
+    const stremioStats = stremioOuts.map((o) => o.stat);
+    const mergedResults =
+      stremioItems.length > 0
+        ? [...searchOut.results, ...stremioItems].sort((a, b) => b.seeds - a.seeds)
+        : searchOut.results;
+    const mergedStats =
+      stremioStats.length > 0
+        ? [...searchOut.providerStats, ...stremioStats]
+        : searchOut.providerStats;
+    const totalRawHits = searchOut.totalRawHits + stremioItems.length;
+
+    const media = await resolveMatchedMedia(candidates, mergedResults);
+    const results = partitionAndSortResults(mergedResults, media);
 
     return NextResponse.json(
       {
         query,
-        totalRawHits: searchOut.totalRawHits,
+        totalRawHits,
         results,
-        providerStats: searchOut.providerStats,
+        providerStats: mergedStats,
         media,
         durationMs: Date.now() - startedAt,
       },

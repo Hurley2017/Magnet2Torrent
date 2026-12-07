@@ -1,3 +1,5 @@
+import rawProvidersConfig from '../../public/providers.json';
+
 export interface TorrentResult {
   id: string;
   title: string;
@@ -55,59 +57,105 @@ export interface SearchResponse {
   durationMs: number;
 }
 
-export const PROVIDERS: ProviderInfo[] = [
-  {
-    name: 'ThePirateBay',
-    description: 'Public index API with direct magnet links',
-    baseUrl: 'https://apibay.org',
-    supportsDirectMagnet: true,
-  },
-  {
-    name: 'Knaben',
-    description: 'Multi-tracker aggregator with live seeder counts',
-    baseUrl: 'https://api.knaben.org',
-    supportsDirectMagnet: true,
-  },
-  {
-    name: 'TorrentsCSV',
-    description: 'Open-source collaborative torrent index',
-    baseUrl: 'https://torrents-csv.com',
-    supportsDirectMagnet: true,
-  },
-  {
-    name: 'LimeTorrents',
-    description: 'Multi-category public torrent directory',
-    baseUrl: 'https://www.limetorrents.lol',
-    supportsDirectMagnet: true,
-  },
-  {
-    name: 'InternetArchive',
-    description: 'Public-domain software, books, audio, and movies',
-    baseUrl: 'https://archive.org',
-    supportsDirectMagnet: true,
-  },
-  {
-    name: 'Nyaa',
-    description: 'Anime, manga, and open media index',
-    baseUrl: 'https://nyaa.si',
-    supportsDirectMagnet: true,
-  },
-  {
-    name: 'SubsPlease',
-    description: 'Anime releases API with direct magnet links',
-    baseUrl: 'https://subsplease.org',
-    supportsDirectMagnet: true,
-  },
-  {
-    name: '1337x',
-    description: 'General public torrent index',
-    baseUrl: 'https://www.1337x.to',
-    supportsDirectMagnet: false,
-  },
-  {
-    name: 'EZTV',
-    description: 'TV episodes and series index',
-    baseUrl: 'https://eztvx.to',
-    supportsDirectMagnet: true,
-  },
-];
+export interface HtmlFieldRule {
+  selector: string;
+  attr?: string;
+  eq?: number;
+  removeSelector?: string;
+  resolveUrl?: boolean;
+  regex?: string;
+  regexGroup?: number;
+  splitBefore?: string;
+  slice?: number;
+}
+
+export interface JsonSkipRule {
+  field: string;
+  equals: string;
+}
+
+export interface JsonFieldMap {
+  id?: string;
+  idTemplate?: string;
+  title?: string;
+  titleTemplate?: string;
+  magnet?: string;
+  infoHash?: string;
+  sizeBytes?: string;
+  sizeBytesRegexFromMagnet?: string;
+  seeds?: string;
+  peers?: string;
+  time?: string;
+  timeFormat?: 'unix' | 'isoDatePrefix' | 'dateParse' | 'raw';
+  desc?: string;
+  descRequiredField?: string;
+  descTemplate?: string;
+}
+
+export interface ProviderDefinition {
+  name: string;
+  description: string;
+  baseUrl: string;
+  supportsDirectMagnet: boolean;
+  type: 'json' | 'html' | 'stremio';
+  idPrefix?: string;
+  hasUnknownSeeds?: boolean;
+  queryMode?: 'default' | 'slug';
+  queryTransform?: string;
+  method?: 'GET' | 'POST';
+  urlTemplate?: string;
+  movieUrlTemplate?: string;
+  seriesUrlTemplate?: string;
+  bodyTemplate?: Record<string, unknown>;
+  retryOnTimeoutMs?: number;
+  rootKind?: 'array' | 'objectMap';
+  itemsPath?: string;
+  expandArray?: string;
+  skipWhen?: JsonSkipRule[];
+  jsonFields?: JsonFieldMap;
+  mirrors?: string[];
+  pathTemplate?: string;
+  rowSelector?: string;
+  skipRows?: number;
+  htmlFields?: {
+    title?: HtmlFieldRule;
+    desc?: HtmlFieldRule;
+    link?: HtmlFieldRule;
+    magnet?: HtmlFieldRule;
+    infoHash?: HtmlFieldRule;
+    seeds?: HtmlFieldRule;
+    peers?: HtmlFieldRule;
+    time?: HtmlFieldRule;
+    size?: HtmlFieldRule;
+  };
+}
+
+export interface MagnetResolverConfig {
+  directMagnetSelector: string;
+  infoHashSelector: string;
+  rawMagnetRegex: string;
+}
+
+export interface ProvidersConfig {
+  schemaVersion: number;
+  version: string;
+  updatedAt?: string;
+  releaseNotes?: string;
+  defaultRemoteUrl?: string;
+  fallbackRemoteUrl?: string;
+  defaultTrackers: string[];
+  extraPublicTrackers?: string[];
+  allowedMagnetHosts: string[];
+  magnetResolver: MagnetResolverConfig;
+  providers: ProviderDefinition[];
+}
+
+export const BUNDLED_PROVIDERS_CONFIG: ProvidersConfig =
+  rawProvidersConfig as unknown as ProvidersConfig;
+
+export const PROVIDERS: ProviderInfo[] = BUNDLED_PROVIDERS_CONFIG.providers.map((p) => ({
+  name: p.name,
+  description: p.description,
+  baseUrl: p.baseUrl,
+  supportsDirectMagnet: p.supportsDirectMagnet,
+}));

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   PROVIDERS,
   type MediaMetadata,
@@ -11,12 +11,71 @@ import {
 import { AdvisoryBanner } from './AdvisoryBanner';
 
 const TERMS_STORAGE_KEY = 'mytorrent_terms_accepted_v1';
+const DESKTOP_RELEASES_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest';
+// Release workflow publishes version-less aliases of every installer so these
+// `releases/latest/download/` links stay valid across future releases.
 const WINDOWS_SETUP_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/download/v3.0.0/MyTorrent-Setup-3.0.0.exe';
-const WINDOWS_RELEASE_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/tag/v3.0.0';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-Setup-win-x64.exe';
+const MACOS_ARM64_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-osx-arm64.dmg';
+const MACOS_X64_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-osx-x64.dmg';
+const LINUX_X64_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-linux-x64.AppImage';
 const CLI_INSTALL_COMMAND =
   'irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex';
+
+const QUICK_STARTER_QUERIES = [
+  'Big Buck Bunny',
+  'Sintel',
+  'Ubuntu 24.04',
+  'Tears of Steel',
+];
+
+const HIGH_DEF_REGEX = /\b(2160p|4k|uhd|1080p)\b/i;
+
+type SortOption = 'best' | 'seeds' | 'size' | 'newest' | 'speed';
+
+interface DetectedPlatform {
+  label: string;
+  url: string;
+  hint: string;
+}
+
+function detectClientPlatform(): DetectedPlatform {
+  if (typeof navigator === 'undefined') {
+    return { label: 'Download App', url: DESKTOP_RELEASES_URL, hint: 'Windows · macOS · Linux' };
+  }
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes('mac')) {
+    const isIntel = ua.includes('intel') && !ua.includes('arm');
+    return {
+      label: isIntel ? 'Download for macOS' : 'Download for Mac',
+      url: isIntel ? MACOS_X64_URL : MACOS_ARM64_URL,
+      hint: isIntel ? 'macOS Intel (.dmg)' : 'macOS Apple Silicon (.dmg)',
+    };
+  }
+  if (ua.includes('win')) {
+    return {
+      label: 'Download for Windows',
+      url: WINDOWS_SETUP_URL,
+      hint: 'Windows x64 Installer (.exe)',
+    };
+  }
+  if (ua.includes('linux')) {
+    return {
+      label: 'Download for Linux',
+      url: LINUX_X64_URL,
+      hint: 'Linux x64 (.AppImage)',
+    };
+  }
+  return {
+    label: 'Download App',
+    url: DESKTOP_RELEASES_URL,
+    hint: 'Windows · macOS · Linux',
+  };
+}
 
 function seedClass(seeds: number): string {
   if (seeds >= 100) return 'border-emerald-500/70 bg-emerald-950/75 text-emerald-200';
@@ -26,6 +85,32 @@ function seedClass(seeds: number): string {
 
 function peerClass(): string {
   return 'border-amber-600/65 bg-amber-950/55 text-amber-300';
+}
+
+function computeSpeedTier(seeds: number): {
+  tier: number;
+  label: string;
+  className: string;
+} {
+  if (seeds >= 50) {
+    return {
+      tier: 2,
+      label: 'Speed: Fast',
+      className: 'border-emerald-600/70 bg-emerald-950/60 text-emerald-200',
+    };
+  }
+  if (seeds >= 10) {
+    return {
+      tier: 1,
+      label: 'Speed: Moderate',
+      className: 'border-amber-600/70 bg-amber-950/55 text-amber-200',
+    };
+  }
+  return {
+    tier: 0,
+    label: 'Speed: Slow',
+    className: 'border-red-800/70 bg-red-950/50 text-red-200',
+  };
 }
 
 function formatStat(stat: ProviderStat): {
@@ -62,34 +147,29 @@ function formatStat(stat: ProviderStat): {
   }
 }
 
-function computeDynamicPageSize(
-  viewportWidth: number,
-  viewportHeight: number,
-  hasMediaCard: boolean
-): number {
-  const isDesktopSplit = viewportWidth >= 1024;
-  const chromeHeight = isDesktopSplit ? 360 : hasMediaCard ? 510 : 380;
-  const rowHeight = viewportWidth >= 640 ? 104 : 132;
-  const available = Math.max(360, viewportHeight - chromeHeight);
-  const count = Math.floor(available / rowHeight);
-  return Math.max(4, Math.min(count, 15));
-}
-
-function getPageNumbers(current: number, total: number): Array<number | 'ellipsis'> {
-  if (total <= 7) {
-    return Array.from({ length: total }, (_, i) => i + 1);
+function setupDialogLightDismissFallback(dialog: HTMLDialogElement | null): () => void {
+  if (!dialog || 'closedBy' in HTMLDialogElement.prototype) {
+    return () => {};
   }
-  const pages: Array<number | 'ellipsis'> = [1];
-  const left = Math.max(2, current - 1);
-  const right = Math.min(total - 1, current + 1);
-
-  if (left > 2) pages.push('ellipsis');
-  for (let p = left; p <= right; p += 1) {
-    pages.push(p);
-  }
-  if (right < total - 1) pages.push('ellipsis');
-  pages.push(total);
-  return pages;
+  let pressedOutside = false;
+  const outside = (e: PointerEvent) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  const onDown = (e: PointerEvent) => {
+    pressedOutside = outside(e);
+  };
+  const onUp = (e: PointerEvent) => {
+    if (pressedOutside && outside(e)) {
+      dialog.close();
+    }
+  };
+  dialog.addEventListener('pointerdown', onDown);
+  dialog.addEventListener('pointerup', onUp);
+  return () => {
+    dialog.removeEventListener('pointerdown', onDown);
+    dialog.removeEventListener('pointerup', onUp);
+  };
 }
 
 function MagnetIcon({ className = 'h-4 w-4' }: { className?: string }) {
@@ -114,6 +194,14 @@ function MagnetIcon({ className = 'h-4 w-4' }: { className?: string }) {
 
 function MediaDossier({ media }: { media: MediaMetadata }) {
   const [posterHidden, setPosterHidden] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    setPosterHidden(false);
+    setExpanded(false);
+  }, [media.name, media.poster]);
+
+  const longDescription = (media.description?.length ?? 0) > 190;
 
   return (
     <section
@@ -178,7 +266,20 @@ function MediaDossier({ media }: { media: MediaMetadata }) {
         </div>
 
         {media.description && (
-          <p className="text-xs leading-relaxed text-zinc-300">{media.description}</p>
+          <div className="space-y-1.5">
+            <p className={`text-xs leading-relaxed text-zinc-300 ${expanded ? '' : 'line-clamp-3'}`}>
+              {media.description}
+            </p>
+            {longDescription && (
+              <button
+                type="button"
+                onClick={() => setExpanded((prev) => !prev)}
+                className="font-mono text-[11px] font-semibold text-red-400 hover:text-red-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500"
+              >
+                {expanded ? 'Show less' : 'Show more'}
+              </button>
+            )}
+          </div>
         )}
 
         {(media.director?.length || media.cast?.length || media.awards || media.country) && (
@@ -224,14 +325,21 @@ interface ResultRowProps {
 }
 
 function ResultRow({ item, rank, busy, copied, onCopy, onLaunch }: ResultRowProps) {
+  const speed = computeSpeedTier(item.seeds);
+
   return (
     <article className="p-4 transition hover:bg-zinc-900/60">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-400">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-zinc-400">
             <span className="font-bold text-red-400">{String(rank).padStart(2, '0')}</span>
             <span>//</span>
             <span className="font-semibold text-zinc-200">{item.provider}</span>
+            {item.isExactMatch && (
+              <span className="border border-red-700/70 bg-red-950/70 px-1.5 py-0.5 text-[10px] font-bold text-red-300 uppercase">
+                Match
+              </span>
+            )}
             {item.time && (
               <>
                 <span>·</span>
@@ -256,6 +364,9 @@ function ResultRow({ item, rank, busy, copied, onCopy, onLaunch }: ResultRowProp
           <span className={`border px-2 py-0.5 font-semibold ${peerClass()}`}>
             Peers: {item.peers}
           </span>
+          <span className={`border px-2 py-0.5 font-semibold ${speed.className}`}>
+            {speed.label}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -263,22 +374,29 @@ function ResultRow({ item, rank, busy, copied, onCopy, onLaunch }: ResultRowProp
             type="button"
             disabled={busy}
             onClick={() => onCopy(item)}
-            className="min-h-[38px] rounded-md border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 font-mono text-[11px] font-semibold tracking-wider text-zinc-100 uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:border-zinc-500 hover:bg-zinc-800 hover:text-white active:translate-y-px disabled:opacity-50"
+            aria-label={`Copy magnet link for ${item.title}`}
+            className={`min-h-[38px] rounded-md border px-3.5 py-1.5 font-mono text-[11px] font-semibold tracking-wider uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition active:translate-y-px disabled:opacity-50 ${
+              copied
+                ? 'border-emerald-600 bg-emerald-950/80 text-emerald-200'
+                : 'border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-zinc-500 hover:bg-zinc-800 hover:text-white'
+            }`}
           >
-            {copied ? 'Copied' : 'Copy'}
+            {copied ? 'Copied ✓' : 'Copy'}
           </button>
           <button
             type="button"
             disabled={busy}
             onClick={() => onLaunch(item)}
-            aria-label={`Launch ${item.title}`}
-            title="Launch in default torrent client"
-            className="inline-flex min-h-[38px] min-w-[44px] items-center justify-center rounded-md border border-red-700/80 bg-zinc-950 px-3 py-1.5 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_10px_rgba(185,28,28,0.25)] transition hover:border-red-500 hover:bg-red-950/60 hover:shadow-[0_0_16px_rgba(220,38,38,0.4)] active:translate-y-px disabled:opacity-50"
+            aria-label={`Open magnet link for ${item.title} in torrent client`}
+            className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-md border border-red-700/80 bg-zinc-950 px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider text-white uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_10px_rgba(185,28,28,0.25)] transition hover:border-red-500 hover:bg-red-950/60 hover:shadow-[0_0_16px_rgba(220,38,38,0.4)] active:translate-y-px disabled:opacity-50"
           >
             {busy ? (
-              <span className="font-mono text-[11px] text-red-300">...</span>
+              <span className="font-mono text-[11px] text-red-300">Resolving…</span>
             ) : (
-              <MagnetIcon className="h-5 w-5" />
+              <>
+                <MagnetIcon className="h-4 w-4" />
+                <span>Magnet</span>
+              </>
             )}
           </button>
         </div>
@@ -290,6 +408,7 @@ function ResultRow({ item, rank, busy, copied, onCopy, onLaunch }: ResultRowProp
 export function MagnetSearch() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [checkboxChecked, setCheckboxChecked] = useState(false);
+  const [pendingQueryAfterConsent, setPendingQueryAfterConsent] = useState<string | null>(null);
 
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -299,59 +418,58 @@ export function MagnetSearch() {
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [launched, setLaunched] = useState<{ title: string; magnet: string } | null>(null);
-  const [cliAdOpen, setCliAdOpen] = useState(false);
   const [cliCmdCopied, setCliCmdCopied] = useState(false);
+  const [liveStatus, setLiveStatus] = useState('');
 
-  // Dynamic viewport-aware pagination
-  const [pageSize, setPageSize] = useState(7);
-  const [currentPage, setCurrentPage] = useState(1);
+  // Search parity controls (Sort, Exact Match, HD, Provider, Inline Text Filter, Progressive Reveal)
+  const [sortBy, setSortBy] = useState<SortOption>('best');
+  const [filterExactOnly, setFilterExactOnly] = useState(false);
+  const [filterHdOnly, setFilterHdOnly] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState('All');
+  const [inlineFilter, setInlineFilter] = useState('');
+  const [visibleCount, setVisibleCount] = useState(20);
+
+  const [platformCta, setPlatformCta] = useState<DetectedPlatform>({
+    label: 'Download App',
+    url: DESKTOP_RELEASES_URL,
+    hint: 'Windows · macOS · Linux',
+  });
 
   const searchCacheRef = useRef<Map<string, SearchResponse>>(new Map());
   const internalNavCountRef = useRef(0);
+  const searchAbortRef = useRef<AbortController | null>(null);
   const resultsTopRef = useRef<HTMLDivElement | null>(null);
-  const currentPageRef = useRef(1);
-  const pageSizeRef = useRef(7);
-  currentPageRef.current = currentPage;
-  pageSizeRef.current = pageSize;
+  const platformsDialogRef = useRef<HTMLDialogElement | null>(null);
+  const termsDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  const providerSelectId = useId();
+  const sortSelectId = useId();
+  const inlineFilterId = useId();
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    function updateSize() {
-      const nextSize = computeDynamicPageSize(
-        window.innerWidth,
-        window.innerHeight,
-        Boolean(searchData?.media)
-      );
-      if (nextSize !== pageSizeRef.current) {
-        const anchorIndex = (currentPageRef.current - 1) * pageSizeRef.current;
-        const nextPage = Math.floor(anchorIndex / nextSize) + 1;
-        setPageSize(nextSize);
-        setCurrentPage(Math.max(1, nextPage));
-      }
-    }
-
-    updateSize();
-    function handleResize() {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(updateSize, 120);
-    }
-
-    window.addEventListener('resize', handleResize);
+    setPlatformCta(detectClientPlatform());
+    const cleanPlatforms = setupDialogLightDismissFallback(platformsDialogRef.current);
+    const cleanTerms = setupDialogLightDismissFallback(termsDialogRef.current);
     return () => {
-      window.removeEventListener('resize', handleResize);
-      if (timer) clearTimeout(timer);
+      cleanPlatforms();
+      cleanTerms();
+      searchAbortRef.current?.abort();
     };
-  }, [searchData?.media]);
+  }, []);
 
   const clearToHomeState = useCallback(() => {
+    searchAbortRef.current?.abort();
     setQuery('');
     setLoading(false);
     setError(null);
     setSearchData(null);
     setResults([]);
     setLaunched(null);
-    setCurrentPage(1);
+    setVisibleCount(20);
+    setFilterExactOnly(false);
+    setFilterHdOnly(false);
+    setSelectedProvider('All');
+    setInlineFilter('');
   }, []);
 
   const runSearch = useCallback(async (q: string, pushHistory = true) => {
@@ -371,24 +489,35 @@ export function MagnetSearch() {
     }
 
     const cached = searchCacheRef.current.get(trimmed.toLowerCase());
-    if (cached && !pushHistory) {
+    if (cached) {
       setQuery(cached.query);
       setSearchData(cached);
       setResults(cached.results);
-      setCurrentPage(1);
+      setVisibleCount(20);
       setError(null);
       setLaunched(null);
+      setLiveStatus(`Loaded ${cached.results.length} cached results for ${cached.query}.`);
       return;
     }
+
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
 
     setLoading(true);
     setError(null);
     setLaunched(null);
-    setCurrentPage(1);
+    setVisibleCount(20);
+    setFilterExactOnly(false);
+    setFilterHdOnly(false);
+    setSelectedProvider('All');
+    setInlineFilter('');
 
     try {
       const params = new URLSearchParams({ q: trimmed });
-      const res = await fetch(`/api/search?${params.toString()}`);
+      const res = await fetch(`/api/search?${params.toString()}`, {
+        signal: controller.signal,
+      });
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json.error || 'Search failed');
@@ -397,11 +526,18 @@ export function MagnetSearch() {
       searchCacheRef.current.set(trimmed.toLowerCase(), typed);
       setSearchData(typed);
       setResults(typed.results);
+      setLiveStatus(`Found ${typed.results.length} results for ${typed.query}.`);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setLiveStatus('Search cancelled.');
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Unable to reach search API.');
       setResults([]);
     } finally {
-      setLoading(false);
+      if (searchAbortRef.current === controller) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -460,18 +596,26 @@ export function MagnetSearch() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [clearToHomeState, runSearch, termsAccepted]);
 
-  function handleAcceptTerms(e: React.FormEvent) {
-    e.preventDefault();
-    if (!checkboxChecked) return;
+  function persistTermsAccepted(nextQuery?: string | null) {
     try {
       window.localStorage.setItem(TERMS_STORAGE_KEY, '1');
     } catch {
       // Ignore storage failure
     }
     setTermsAccepted(true);
-    if (query.trim()) {
-      runSearch(query, false);
+    setCheckboxChecked(true);
+    termsDialogRef.current?.close();
+    const targetQ = (nextQuery ?? pendingQueryAfterConsent ?? query).trim();
+    setPendingQueryAfterConsent(null);
+    if (targetQ) {
+      runSearch(targetQ, true);
     }
+  }
+
+  function handleAcceptTermsModal(e: React.FormEvent) {
+    e.preventDefault();
+    if (!checkboxChecked) return;
+    persistTermsAccepted(pendingQueryAfterConsent);
   }
 
   function handleResetTerms() {
@@ -482,12 +626,27 @@ export function MagnetSearch() {
     }
     setCheckboxChecked(false);
     setTermsAccepted(false);
+    clearToHomeState();
+  }
+
+  function triggerSearch(targetQuery: string) {
+    const trimmed = targetQuery.trim();
+    if (!trimmed) {
+      setError('Please enter a search term.');
+      return;
+    }
+    if (!termsAccepted) {
+      setPendingQueryAfterConsent(trimmed);
+      termsDialogRef.current?.showModal();
+      return;
+    }
+    setQuery(trimmed);
+    runSearch(trimmed, true);
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!termsAccepted) return;
-    runSearch(query, true);
+    triggerSearch(query);
   }
 
   async function resolveMagnet(item: TorrentResult): Promise<string | null> {
@@ -522,6 +681,7 @@ export function MagnetSearch() {
     const magnet = await resolveMagnet(item);
     if (!magnet) return;
     setLaunched({ title: item.title, magnet });
+    setLiveStatus(`Opened magnet link for ${item.title}.`);
     const a = document.createElement('a');
     a.href = magnet;
     a.style.display = 'none';
@@ -536,6 +696,7 @@ export function MagnetSearch() {
     try {
       await navigator.clipboard.writeText(magnet);
       setCopiedId(item.id);
+      setLiveStatus(`Copied magnet link for ${item.title}.`);
       setTimeout(() => setCopiedId((cur) => (cur === item.id ? null : cur)), 1800);
     } catch {
       setLaunched({ title: item.title, magnet });
@@ -546,24 +707,84 @@ export function MagnetSearch() {
     try {
       await navigator.clipboard.writeText(CLI_INSTALL_COMMAND);
       setCliCmdCopied(true);
+      setLiveStatus('Copied PowerShell install command.');
       setTimeout(() => setCliCmdCopied(false), 1800);
     } catch {
-      setCliAdOpen(true);
+      // Fallback: command remains visible for manual copy
     }
   }
 
-  const totalPages = Math.max(1, Math.ceil(results.length / pageSize));
-  const safePage = Math.min(currentPage, totalPages);
-  const startIdx = (safePage - 1) * pageSize;
-  const endIdx = Math.min(startIdx + pageSize, results.length);
+  const availableProviders = useMemo(() => {
+    const names = new Set<string>();
+    for (const r of results) {
+      names.add(r.provider);
+    }
+    return ['All', ...Array.from(names)];
+  }, [results]);
 
-  const pagedItems = useMemo(
+  const filteredAndSortedResults = useMemo(() => {
+    let seq = results;
+    if (filterExactOnly) {
+      seq = seq.filter((r) => Boolean(r.isExactMatch));
+    }
+    if (filterHdOnly) {
+      seq = seq.filter((r) => HIGH_DEF_REGEX.test(r.title));
+    }
+    if (selectedProvider !== 'All') {
+      seq = seq.filter((r) => r.provider === selectedProvider);
+    }
+    if (inlineFilter.trim()) {
+      const term = inlineFilter.trim().toLowerCase();
+      seq = seq.filter(
+        (r) =>
+          r.title.toLowerCase().includes(term) ||
+          r.provider.toLowerCase().includes(term)
+      );
+    }
+
+    const sorted = [...seq];
+    sorted.sort((a, b) => {
+      switch (sortBy) {
+        case 'seeds':
+          return b.seeds - a.seeds;
+        case 'size':
+          return b.sizeBytes - a.sizeBytes;
+        case 'newest':
+          return b.time.localeCompare(a.time) || b.seeds - a.seeds;
+        case 'speed': {
+          const sa = computeSpeedTier(a.seeds).tier;
+          const sb = computeSpeedTier(b.seeds).tier;
+          return sb - sa || b.seeds - a.seeds;
+        }
+        case 'best':
+        default:
+          return Number(Boolean(b.isExactMatch)) - Number(Boolean(a.isExactMatch)) || b.seeds - a.seeds;
+      }
+    });
+    return sorted;
+  }, [filterExactOnly, filterHdOnly, inlineFilter, results, selectedProvider, sortBy]);
+
+  const hasActiveFilters =
+    filterExactOnly ||
+    filterHdOnly ||
+    selectedProvider !== 'All' ||
+    inlineFilter.trim().length > 0;
+
+  function resetAllFilters() {
+    setFilterExactOnly(false);
+    setFilterHdOnly(false);
+    setSelectedProvider('All');
+    setInlineFilter('');
+    setVisibleCount(20);
+  }
+
+  const visibleItems = useMemo(
     () =>
-      results.slice(startIdx, endIdx).map((item, offset) => ({
+      filteredAndSortedResults.slice(0, visibleCount).map((item, offset) => ({
         item,
-        rank: startIdx + offset + 1,
+        rank: offset + 1,
       })),
-    [endIdx, results, startIdx]
+    [filteredAndSortedResults, visibleCount]
   );
 
   const { totalMatchedCount, pageMatched, pageOthers } = useMemo(() => {
@@ -571,35 +792,33 @@ export function MagnetSearch() {
       return {
         totalMatchedCount: 0,
         pageMatched: [] as Array<{ item: TorrentResult; rank: number }>,
-        pageOthers: pagedItems,
+        pageOthers: visibleItems,
       };
     }
-    const matchedTotal = results.filter((r) => r.isExactMatch).length;
+    const matchedTotal = filteredAndSortedResults.filter((r) => r.isExactMatch).length;
     return {
       totalMatchedCount: matchedTotal,
-      pageMatched: pagedItems.filter((entry) => entry.item.isExactMatch),
-      pageOthers: pagedItems.filter((entry) => !entry.item.isExactMatch),
+      pageMatched: visibleItems.filter((entry) => entry.item.isExactMatch),
+      pageOthers: visibleItems.filter((entry) => !entry.item.isExactMatch),
     };
-  }, [pagedItems, results, searchData?.media]);
+  }, [filteredAndSortedResults, searchData?.media, visibleItems]);
 
-  const showSplitMediaGroups = Boolean(searchData?.media && totalMatchedCount > 0);
-
-  function goToPage(page: number) {
-    const clamped = Math.max(1, Math.min(page, totalPages));
-    setCurrentPage(clamped);
-    resultsTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
+  const showSplitMediaGroups = Boolean(searchData?.media && totalMatchedCount > 0 && sortBy === 'best');
 
   return (
     <div className="min-h-screen bg-[#070709] text-white">
+      <div className="sr-only" aria-live="polite">
+        {liveStatus}
+      </div>
+
       <AdvisoryBanner termsAccepted={termsAccepted} onResetTerms={handleResetTerms} />
 
-      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
-        {/* Editorial Masthead */}
-        <header className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-zinc-800 pb-5">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-9">
+        {/* Compact Editorial Masthead */}
+        <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-5">
           <div>
             <p className="font-mono text-[11px] font-semibold tracking-[0.2em] text-red-400 uppercase">
-              Distributed Magnet Search Engine
+              Distributed Magnet Search · {PROVIDERS.length} Sources
             </p>
             <h1 className="mt-1 text-3xl font-black tracking-tighter text-white sm:text-4xl">
               <a
@@ -615,8 +834,8 @@ export function MagnetSearch() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-3">
-            {(searchData || loading || error) && termsAccepted && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {(searchData || loading || error) && (
               <button
                 type="button"
                 onClick={handleGoBack}
@@ -625,404 +844,380 @@ export function MagnetSearch() {
                 Back
               </button>
             )}
-            <span className="hidden border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-[11px] text-zinc-300 sm:inline-block">
-              {PROVIDERS.length} SOURCES INDEXED
-            </span>
             <a
-              href={WINDOWS_SETUP_URL}
+              href={platformCta.url}
               target="_blank"
               rel="noopener noreferrer"
+              title={platformCta.hint}
               className="rounded-md bg-gradient-to-b from-red-600 to-red-700 px-3.5 py-2 font-mono text-xs font-bold tracking-wide text-white uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] transition hover:from-red-500 hover:to-red-600 focus-visible:outline-2 focus-visible:outline-red-500"
             >
-              Download App
+              {platformCta.label}
             </a>
+            <button
+              type="button"
+              onClick={() => platformsDialogRef.current?.showModal()}
+              className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs font-semibold tracking-wide text-zinc-100 uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:border-zinc-500 hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-red-500"
+            >
+              All Platforms
+            </button>
             <a
               href="https://github.com/Hurley2017/Magnet2Torrent"
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-md border border-zinc-700 bg-zinc-900 px-3.5 py-2 font-mono text-xs font-semibold tracking-wide text-zinc-100 uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:border-red-600 hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-red-500"
+              className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs font-semibold tracking-wide text-zinc-100 uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:border-red-600 hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-red-500"
             >
               GitHub
             </a>
           </div>
         </header>
 
-        {/* Windows Native App Promo Bar with Info Button */}
-        <aside
-          aria-label="MyTorrent Windows Desktop Client Info"
-          className="mb-6 border border-zinc-800 bg-[#0d0d11]"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 text-xs">
-              <span className="shrink-0 bg-red-700 px-2 py-0.5 font-mono text-[10px] font-bold tracking-widest text-white uppercase">
-                WINDOWS v3.0
-              </span>
-              <span className="text-zinc-200">
-                Get the native <strong className="font-semibold text-white">MyTorrent</strong> app with{' '}
-                <strong className="font-semibold text-white">Dedicated Stream Player</strong> &amp;{' '}
-                <strong className="font-semibold text-white">Torrent Downloader</strong>.
-              </span>
-            </div>
-
+        {/* Compact Non-Blocking Consent Bar (<10% viewport) when not yet accepted */}
+        {!termsAccepted && (
+          <aside
+            aria-label="Terms confirmation"
+            className="mb-5 flex flex-wrap items-center justify-between gap-3 border border-red-900/60 bg-[#120d10] px-4 py-2.5 text-xs text-zinc-200"
+          >
+            <p className="min-w-0 flex-1">
+              <strong className="font-semibold text-white">Legal P2P Only:</strong>{' '}
+              Confirm responsible, non-infringing usage before searching public indexes.
+            </p>
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() => setCliAdOpen((open) => !open)}
-                aria-expanded={cliAdOpen}
-                aria-controls="cli-promo-panel"
-                aria-label="MyTorrent Windows native app features and installer options"
-                title="Windows App Info"
-                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-red-500 ${
-                  cliAdOpen
-                    ? 'border-red-500 bg-red-700 text-white shadow-[0_0_12px_rgba(220,38,38,0.45)]'
-                    : 'border-zinc-600 bg-zinc-900 text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-red-500 hover:bg-red-700 hover:text-white'
-                }`}
+                onClick={() => termsDialogRef.current?.showModal()}
+                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-[11px] font-semibold text-zinc-200 uppercase transition hover:border-zinc-500 hover:text-white"
               >
-                i
+                Read Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => persistTermsAccepted()}
+                className="rounded bg-red-700 px-3 py-1.5 font-mono text-[11px] font-bold text-white uppercase transition hover:bg-red-600"
+              >
+                Accept &amp; Unlock
               </button>
             </div>
-          </div>
+          </aside>
+        )}
 
-          {cliAdOpen && (
-            <div
-              id="cli-promo-panel"
-              className="space-y-3 border-t border-zinc-800 bg-[#121216] px-4 py-3.5 text-xs text-zinc-300"
-            >
-              <p className="leading-relaxed">
-                <strong className="text-white">All-in-One Windows Native App (No External Player Needed):</strong>{' '}
-                Search all 9 sources, stream video directly inside its built-in player (skip, sound,
-                brightness, audio track &amp; subtitle switching), or download torrents to your chosen
-                folder using magnet links.
-              </p>
-
-              <div className="flex flex-col gap-2 border border-zinc-800 bg-zinc-950 p-2.5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <div className="font-mono text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
-                    Or Install via Windows PowerShell (iex)
-                  </div>
-                  <code className="mt-1 block overflow-x-auto font-mono text-[11px] text-white whitespace-nowrap">
-                    {CLI_INSTALL_COMMAND}
-                  </code>
-                </div>
+        {/* Semantic Search Command Bar */}
+        <search aria-label="Search torrents" className="mb-7">
+          <form
+            onSubmit={handleSubmit}
+            className="flex flex-col border border-zinc-700 bg-[#101014] p-1.5 transition focus-within:border-red-600 sm:flex-row sm:items-stretch"
+          >
+            <label htmlFor="torrent-search" className="sr-only">
+              Search torrents
+            </label>
+            <div className="flex min-w-0 flex-1 items-center">
+              <input
+                id="torrent-search"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Enter title (e.g. Ubuntu 24.04, Big Buck Bunny, Sintel)..."
+                className="min-w-0 flex-1 bg-transparent px-4 py-3 text-sm text-white placeholder-zinc-400 focus:outline-none sm:text-base"
+              />
+              {query.length > 0 && (
                 <button
                   type="button"
-                  onClick={handleCopyCliInstall}
-                  className="min-h-[36px] shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider text-white uppercase transition hover:border-red-600 hover:bg-zinc-800 active:translate-y-px"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search query"
+                  className="mr-2 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-zinc-800 bg-zinc-900 font-mono text-xs text-zinc-300 transition hover:border-zinc-600 hover:text-white"
                 >
-                  {cliCmdCopied ? 'Copied' : 'Copy'}
+                  ×
                 </button>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-zinc-400">
-                <span>
-                  Windows 10/11 64-bit Installer · Self-contained (zero extra dependencies)
-                </span>
-                <a
-                  href={WINDOWS_RELEASE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-red-400 underline underline-offset-4 hover:text-red-300"
-                >
-                  Release Notes (v3.0.0)
-                </a>
-              </div>
+              )}
             </div>
-          )}
-        </aside>
-
-        {/* Mandatory Terms & Conditions Gate */}
-        {!termsAccepted ? (
-          <section
-            aria-labelledby="terms-heading"
-            className="grid gap-6 border border-zinc-800 bg-[#0e0e12] p-6 sm:p-8 lg:grid-cols-12 lg:gap-10"
-          >
-            <div className="flex flex-col justify-between space-y-5 border-b border-zinc-800 pb-6 lg:col-span-5 lg:border-r lg:border-b-0 lg:pr-8 lg:pb-0">
-              <div>
-                <span className="inline-block bg-red-700 px-2.5 py-1 font-mono text-[11px] font-bold tracking-widest text-white uppercase">
-                  Required Consent
-                </span>
-                <h2
-                  id="terms-heading"
-                  className="mt-4 text-2xl leading-tight font-black tracking-tight text-white sm:text-3xl"
-                >
-                  LEGAL P2P DISTRIBUTION ONLY.
-                </h2>
-                <p className="mt-3 text-sm leading-relaxed text-zinc-300">
-                  MyTorrent indexes public BitTorrent sources strictly for open-source
-                  software, Linux distributions, Creative Commons works, and public-domain media.
-                </p>
-              </div>
-              <p className="font-mono text-[11px] text-zinc-400">
-                ACCEPT THE TERMS TO UNLOCK SEARCH
-              </p>
-            </div>
-
-            <div className="space-y-5 lg:col-span-7">
-              <div className="divide-y divide-zinc-800 border border-zinc-800 bg-zinc-950 text-xs leading-relaxed text-zinc-300 sm:text-sm">
-                <div className="p-3.5">
-                  <span className="mr-2 font-mono font-bold text-red-400">01 //</span>
-                  <strong className="text-white">No Piracy:</strong> Do not search, download, or
-                  distribute copyrighted files without explicit authorization.
-                </div>
-                <div className="p-3.5">
-                  <span className="mr-2 font-mono font-bold text-red-400">02 //</span>
-                  <strong className="text-white">Zero Hosting:</strong> No torrent files or media
-                  are hosted, stored, or cached by this application.
-                </div>
-                <div className="p-3.5">
-                  <span className="mr-2 font-mono font-bold text-red-400">03 //</span>
-                  <strong className="text-white">User Compliance:</strong> You assume sole legal
-                  responsibility for complying with applicable laws in your jurisdiction.
-                </div>
-              </div>
-
-              <form onSubmit={handleAcceptTerms} className="space-y-4">
-                <label
-                  htmlFor="accept-terms-checkbox"
-                  className="flex cursor-pointer items-start gap-3 border border-zinc-800 bg-zinc-950/90 p-3.5 text-xs text-zinc-200 transition hover:border-zinc-600 sm:text-sm"
-                >
-                  <input
-                    id="accept-terms-checkbox"
-                    type="checkbox"
-                    checked={checkboxChecked}
-                    onChange={(e) => setCheckboxChecked(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-red-600"
-                  />
-                  <span>
-                    I accept the{' '}
-                    <strong className="text-white">Legal Disclaimer &amp; Terms of Use</strong> and
-                    confirm I will use this tool solely for lawful transfers.
-                  </span>
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={!checkboxChecked}
-                  className="w-full rounded-md bg-gradient-to-b from-red-600 to-red-700 px-6 py-3.5 font-mono text-sm font-bold tracking-wider text-white uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_16px_rgba(185,28,28,0.4)] transition hover:from-red-500 hover:to-red-600 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_6px_24px_rgba(220,38,38,0.5)] active:translate-y-px disabled:cursor-not-allowed disabled:from-zinc-800 disabled:to-zinc-800 disabled:text-zinc-400 disabled:shadow-none"
-                >
-                  Accept Terms &amp; Enter
-                </button>
-              </form>
-            </div>
-          </section>
-        ) : (
-          <>
-            {/* Command Bar Search */}
-            <section aria-label="Search command bar" className="mb-8">
-              <form
-                onSubmit={handleSubmit}
-                className="flex flex-col border border-zinc-700 bg-[#101014] p-1.5 transition focus-within:border-red-600 sm:flex-row sm:items-stretch"
+            {loading ? (
+              <button
+                type="button"
+                onClick={() => {
+                  searchAbortRef.current?.abort();
+                  setLoading(false);
+                }}
+                className="min-h-[46px] min-w-[140px] rounded-md border border-zinc-600 bg-zinc-900 px-6 py-3 font-mono text-xs font-bold tracking-widest text-zinc-100 uppercase transition hover:border-red-600 hover:text-white active:translate-y-px"
               >
-                <label htmlFor="torrent-search" className="sr-only">
-                  Search torrents
-                </label>
-                <input
-                  id="torrent-search"
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Enter title (e.g. Ubuntu 24.04, Inception, Breaking Bad)..."
-                  className="min-w-0 flex-1 bg-transparent px-4 py-3 text-sm text-white placeholder-zinc-400 focus:outline-none sm:text-base"
-                />
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="min-h-[46px] min-w-[140px] rounded-md bg-gradient-to-b from-red-600 to-red-700 px-6 py-3 font-mono text-xs font-bold tracking-widest text-white uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_12px_rgba(185,28,28,0.4)] transition hover:from-red-500 hover:to-red-600 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_4px_20px_rgba(220,38,38,0.5)] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
-                >
-                  {loading ? 'Searching…' : 'Search'}
-                </button>
-              </form>
+                Cancel
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className="min-h-[46px] min-w-[140px] rounded-md bg-gradient-to-b from-red-600 to-red-700 px-6 py-3 font-mono text-xs font-bold tracking-widest text-white uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_12px_rgba(185,28,28,0.4)] transition hover:from-red-500 hover:to-red-600 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_4px_20px_rgba(220,38,38,0.5)] active:translate-y-px"
+              >
+                Search
+              </button>
+            )}
+          </form>
+        </search>
+
+        {/* Error Alert */}
+        {error && (
+          <div
+            role="alert"
+            className="mb-6 flex items-center justify-between border border-red-700 bg-red-950/60 px-4 py-3 text-sm text-red-200"
+          >
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="ml-3 rounded border border-red-700 bg-red-900/60 px-3 py-1 font-mono text-xs font-semibold text-white uppercase transition hover:bg-red-800"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Pre-Search Home: Public-Domain Starters + Index Roster */}
+        {!loading && !searchData && (
+          <div className="space-y-8">
+            <section aria-label="Public-domain starter queries" className="space-y-2.5">
+              <h2 className="font-mono text-xs font-bold tracking-widest text-zinc-300 uppercase">
+                Public-Domain &amp; Open-Source Examples
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_STARTER_QUERIES.map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    onClick={() => triggerSearch(example)}
+                    className="rounded-full border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 font-mono text-xs text-zinc-200 transition hover:border-red-500 hover:bg-zinc-800 hover:text-white"
+                  >
+                    {example}
+                  </button>
+                ))}
+              </div>
             </section>
 
-            {/* Error Alert */}
-            {error && (
-              <div
-                role="alert"
-                className="mb-6 flex items-center justify-between border border-red-700 bg-red-950/60 px-4 py-3 text-sm text-red-200"
-              >
-                <span>{error}</span>
-                <button
-                  type="button"
-                  onClick={() => setError(null)}
-                  className="ml-3 rounded border border-red-700 bg-red-900/60 px-3 py-1 font-mono text-xs font-semibold text-white uppercase transition hover:bg-red-800"
-                >
-                  Dismiss
-                </button>
+            <section aria-label="Active torrent index roster" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-mono text-xs font-bold tracking-widest text-zinc-300 uppercase">
+                  Active Index Roster
+                </h2>
+                <span className="font-mono text-[11px] text-zinc-400">
+                  Searches across all {PROVIDERS.length} sources concurrently
+                </span>
               </div>
-            )}
-
-            {/* Pre-Search Index Grid (Home) */}
-            {!loading && !searchData && (
-              <section aria-label="Active torrent index roster" className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-mono text-xs font-bold tracking-widest text-zinc-300 uppercase">
-                    Active Index Roster
-                  </h2>
-                  <span className="font-mono text-[11px] text-zinc-400">
-                    Searches across all {PROVIDERS.length} sources automatically
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 gap-px border border-zinc-800 bg-zinc-800 sm:grid-cols-2 lg:grid-cols-3">
-                  {PROVIDERS.map((p, idx) => (
-                    <div key={p.name} className="bg-[#0e0e12] p-4">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-bold text-red-400">
-                          {String(idx + 1).padStart(2, '0')}
-                        </span>
-                        <span className="border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-200 uppercase">
-                          Ready
-                        </span>
-                      </div>
-                      <h3 className="mt-2 text-sm font-bold text-white">{p.name}</h3>
-                      <p className="mt-1 text-xs text-zinc-400">{p.description}</p>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Loading State */}
-            {loading && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="border border-zinc-800 bg-[#0e0e12] py-16 text-center"
-              >
-                <p className="font-mono text-sm font-bold tracking-wider text-white uppercase">
-                  Querying {PROVIDERS.length} Sources…
-                </p>
-                <p className="mt-1.5 text-xs text-zinc-400">
-                  Aggregating results and sorting by highest seeders
-                </p>
-              </div>
-            )}
-
-            {/* Post-Search Split Workspace */}
-            {!loading && searchData && (
-              <div ref={resultsTopRef} className="grid gap-6 lg:grid-cols-12 lg:items-start">
-                {/* Left Sidebar Rail: Media Dossier + Source Fetch Ledger */}
-                <aside className="space-y-6 lg:sticky lg:top-6 lg:col-span-4">
-                  {searchData.media && <MediaDossier media={searchData.media} />}
-
-                  <section
-                    aria-label="Source status and fetch breakdown"
-                    className="border border-zinc-800 bg-[#101014]"
-                  >
-                    <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-4 py-2.5">
-                      <h2 className="font-mono text-[11px] font-bold tracking-widest text-zinc-200 uppercase">
-                        Source Ledger
-                      </h2>
-                      <span className="font-mono text-[11px] text-red-400">
-                        {searchData.durationMs}ms
+              <div className="grid grid-cols-1 gap-px border border-zinc-800 bg-zinc-800 sm:grid-cols-2 lg:grid-cols-3">
+                {PROVIDERS.map((p, idx) => (
+                  <div key={p.name} className="bg-[#0e0e12] p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs font-bold text-red-400">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span className="border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-200 uppercase">
+                        Ready
                       </span>
                     </div>
+                    <h3 className="mt-2 text-sm font-bold text-white">{p.name}</h3>
+                    <p className="mt-1 text-xs text-zinc-400">{p.description}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
 
-                    <ul className="divide-y divide-zinc-800/80">
-                      {searchData.providerStats.map((stat) => {
-                        const info = formatStat(stat);
-                        return (
-                          <li
-                            key={stat.name}
-                            className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
+        {/* Loading State */}
+        {loading && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="border border-zinc-800 bg-[#0e0e12] py-16 text-center"
+          >
+            <p className="font-mono text-sm font-bold tracking-wider text-white uppercase">
+              Querying {PROVIDERS.length} Sources…
+            </p>
+            <p className="mt-1.5 text-xs text-zinc-400">
+              Aggregating results and sorting by highest seeders
+            </p>
+          </div>
+        )}
+
+        {/* Post-Search Split Workspace */}
+        {!loading && searchData && (
+          <div ref={resultsTopRef} className="grid gap-6 lg:grid-cols-12 lg:items-start">
+            {/* Left Sidebar Rail: Media Dossier + Interactive Source Ledger */}
+            <aside className="space-y-6 lg:sticky lg:top-6 lg:col-span-4">
+              {searchData.media && <MediaDossier media={searchData.media} />}
+
+              <section
+                aria-label="Source status and fetch breakdown"
+                className="border border-zinc-800 bg-[#101014]"
+              >
+                <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-4 py-2.5">
+                  <h2 className="font-mono text-[11px] font-bold tracking-widest text-zinc-200 uppercase">
+                    Source Ledger
+                  </h2>
+                  <span className="font-mono text-[11px] text-red-400">
+                    {searchData.durationMs}ms
+                  </span>
+                </div>
+
+                <ul className="divide-y divide-zinc-800/80">
+                  {searchData.providerStats.map((stat) => {
+                    const info = formatStat(stat);
+                    const isSelected = selectedProvider === stat.name;
+                    return (
+                      <li key={stat.name}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedProvider((cur) => (cur === stat.name ? 'All' : stat.name))
+                          }
+                          aria-pressed={isSelected}
+                          className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-xs transition ${
+                            isSelected ? 'bg-red-950/35' : 'hover:bg-zinc-900/60'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-white">{stat.name}</div>
+                            <div className="font-mono text-[11px] text-zinc-400">
+                              {info.detail}
+                            </div>
+                          </div>
+                          <span
+                            className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider uppercase ${info.className}`}
                           >
-                            <div className="min-w-0">
-                              <div className="font-semibold text-white">{stat.name}</div>
-                              <div className="font-mono text-[11px] text-zinc-400">
-                                {info.detail}
-                              </div>
-                            </div>
-                            <span
-                              className={`shrink-0 border px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider uppercase ${info.className}`}
-                            >
-                              {info.badge}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                </aside>
+                            {info.badge}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            </aside>
 
-                {/* Right Results Feed */}
-                <section aria-label="Search results" className="space-y-6 lg:col-span-8">
-                  {results.length === 0 ? (
-                    <div className="border border-zinc-800 bg-[#101014] px-6 py-12 text-center">
-                      <p className="text-sm font-bold text-white">
-                        No results found for &ldquo;{searchData.query}&rdquo;
-                      </p>
-                      <p className="mt-1 text-xs text-zinc-400">
-                        Try different keywords or inspect source availability on the left.
-                      </p>
-                    </div>
-                  ) : (
+            {/* Right Results Feed */}
+            <section aria-label="Search results" className="space-y-5 lg:col-span-8">
+              {/* Filter & Sort Toolbar */}
+              {results.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border border-zinc-800 bg-[#101014] p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      aria-pressed={filterExactOnly}
+                      onClick={() => setFilterExactOnly((v) => !v)}
+                      className={`rounded-full border px-3 py-1 font-mono text-[11px] font-semibold transition ${
+                        filterExactOnly
+                          ? 'border-red-500 bg-red-950/70 text-red-200'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500 hover:text-white'
+                      }`}
+                    >
+                      Exact Match
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={filterHdOnly}
+                      onClick={() => setFilterHdOnly((v) => !v)}
+                      className={`rounded-full border px-3 py-1 font-mono text-[11px] font-semibold transition ${
+                        filterHdOnly
+                          ? 'border-red-500 bg-red-950/70 text-red-200'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500 hover:text-white'
+                      }`}
+                    >
+                      4K / 1080p
+                    </button>
+
+                    <label htmlFor={inlineFilterId} className="sr-only">
+                      Filter results by keyword
+                    </label>
+                    <input
+                      id={inlineFilterId}
+                      type="search"
+                      value={inlineFilter}
+                      onChange={(e) => setInlineFilter(e.target.value)}
+                      placeholder="Filter results…"
+                      className="h-8 w-40 rounded border border-zinc-700 bg-zinc-950 px-2.5 text-xs text-white placeholder-zinc-400 focus:border-red-500 focus:outline-none"
+                    />
+
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={resetAllFilters}
+                        className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] text-red-300 transition hover:border-red-500 hover:text-white"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                    <label htmlFor={providerSelectId} className="sr-only">
+                      Provider
+                    </label>
+                    <select
+                      id={providerSelectId}
+                      value={selectedProvider}
+                      onChange={(e) => setSelectedProvider(e.target.value)}
+                      className="h-8 rounded border border-zinc-700 bg-zinc-950 px-2 text-xs text-zinc-200 focus:border-red-500 focus:outline-none"
+                    >
+                      {availableProviders.map((p) => (
+                        <option key={p} value={p}>
+                          {p === 'All' ? 'All Sources' : p}
+                        </option>
+                      ))}
+                    </select>
+
+                    <label htmlFor={sortSelectId} className="text-[11px] text-zinc-400">
+                      Sort:
+                    </label>
+                    <select
+                      id={sortSelectId}
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as SortOption)}
+                      className="h-8 rounded border border-zinc-700 bg-zinc-950 px-2 text-xs text-zinc-200 focus:border-red-500 focus:outline-none"
+                    >
+                      <option value="best">Best Match</option>
+                      <option value="seeds">Seeds</option>
+                      <option value="size">Size</option>
+                      <option value="newest">Newest</option>
+                      <option value="speed">Speed</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {filteredAndSortedResults.length === 0 ? (
+                <div className="border border-zinc-800 bg-[#101014] px-6 py-12 text-center">
+                  <p className="text-sm font-bold text-white">
+                    {results.length === 0
+                      ? `No results found for “${searchData.query}”`
+                      : 'No results match your active filters'}
+                  </p>
+                  <p className="mt-1 text-xs text-zinc-400">
+                    {results.length === 0
+                      ? 'Try different keywords or inspect source availability on the left.'
+                      : 'Reset your filters to view all fetched hits.'}
+                  </p>
+                  {hasActiveFilters && results.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={resetAllFilters}
+                      className="mt-4 rounded-md bg-red-700 px-4 py-2 font-mono text-xs font-bold text-white uppercase transition hover:bg-red-600"
+                    >
+                      Reset Filters
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {showSplitMediaGroups ? (
                     <>
-                      {showSplitMediaGroups ? (
-                        <>
-                          {pageMatched.length > 0 && (
-                            <div>
-                              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-red-800/60 pb-2.5">
-                                <h2 className="font-mono text-xs font-bold tracking-widest text-white uppercase">
-                                  <span className="text-red-400">Matched: </span>
-                                  {searchData.media!.name} // {totalMatchedCount} Total
-                                </h2>
-                                <span className="font-mono text-[11px] text-zinc-400">
-                                  HIGHEST SEEDERS FIRST
-                                </span>
-                              </div>
-                              <div className="divide-y divide-zinc-800 border border-zinc-800 bg-[#101014]">
-                                {pageMatched.map(({ item, rank }) => (
-                                  <ResultRow
-                                    key={item.id}
-                                    item={item}
-                                    rank={rank}
-                                    busy={resolvingId === item.id}
-                                    copied={copiedId === item.id}
-                                    onCopy={handleCopy}
-                                    onLaunch={handleLaunch}
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {pageOthers.length > 0 && (
-                            <div>
-                              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2.5">
-                                <h2 className="font-mono text-xs font-bold tracking-widest text-zinc-300 uppercase">
-                                  Rest of Search Results // {results.length - totalMatchedCount} Total
-                                </h2>
-                                <span className="font-mono text-[11px] text-zinc-400">
-                                  HIGHEST SEEDERS FIRST
-                                </span>
-                              </div>
-                              <div className="divide-y divide-zinc-800 border border-zinc-800 bg-[#101014]">
-                                {pageOthers.map(({ item, rank }) => (
-                                  <ResultRow
-                                    key={item.id}
-                                    item={item}
-                                    rank={rank}
-                                    busy={resolvingId === item.id}
-                                    copied={copiedId === item.id}
-                                    onCopy={handleCopy}
-                                    onLaunch={handleLaunch}
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </>
-                      ) : (
+                      {pageMatched.length > 0 && (
                         <div>
-                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2.5">
-                            <h2 className="font-mono text-xs font-bold tracking-widest text-zinc-200 uppercase">
-                              Results // {results.length} Shown of {searchData.totalRawHits} Fetched
+                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-red-800/60 pb-2.5">
+                            <h2 className="font-mono text-xs font-bold tracking-widest text-white uppercase">
+                              <span className="text-red-400">Matched: </span>
+                              {searchData.media!.name} // {totalMatchedCount} Total
                             </h2>
                             <span className="font-mono text-[11px] text-zinc-400">
-                              HIGHEST SEEDERS FIRST
+                              SHOWING {visibleItems.length} OF {filteredAndSortedResults.length}
                             </span>
                           </div>
                           <div className="divide-y divide-zinc-800 border border-zinc-800 bg-[#101014]">
-                            {pagedItems.map(({ item, rank }) => (
+                            {pageMatched.map(({ item, rank }) => (
                               <ResultRow
                                 key={item.id}
                                 item={item}
@@ -1037,106 +1232,309 @@ export function MagnetSearch() {
                         </div>
                       )}
 
-                      {/* Dynamic Viewport Pagination Controls */}
-                      <nav
-                        aria-label="Pagination"
-                        className="flex flex-wrap items-center justify-between gap-3 border border-zinc-800 bg-[#101014] px-4 py-3"
-                      >
-                        <p className="font-mono text-[11px] text-zinc-300">
-                          SHOWING {startIdx + 1}–{endIdx} OF {results.length} ({pageSize}/SCREEN)
-                        </p>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={safePage <= 1}
-                            onClick={() => goToPage(safePage - 1)}
-                            className="min-h-[36px] rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1 font-mono text-[11px] font-semibold text-zinc-200 uppercase transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            Prev
-                          </button>
-
-                          {getPageNumbers(safePage, totalPages).map((entry, i) =>
-                            entry === 'ellipsis' ? (
-                              <span
-                                key={`ellipsis-${i}`}
-                                className="px-1.5 font-mono text-xs text-zinc-400"
-                              >
-                                …
-                              </span>
-                            ) : (
-                              <button
-                                key={entry}
-                                type="button"
-                                aria-current={entry === safePage ? 'page' : undefined}
-                                onClick={() => goToPage(entry)}
-                                className={`min-h-[36px] min-w-[36px] rounded-md border px-2.5 py-1 font-mono text-xs font-bold transition ${
-                                  entry === safePage
-                                    ? 'border-red-600 bg-red-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
-                                    : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-600 hover:text-white'
-                                }`}
-                              >
-                                {entry}
-                              </button>
-                            )
-                          )}
-
-                          <button
-                            type="button"
-                            disabled={safePage >= totalPages}
-                            onClick={() => goToPage(safePage + 1)}
-                            className="min-h-[36px] rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1 font-mono text-[11px] font-semibold text-zinc-200 uppercase transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            Next
-                          </button>
+                      {pageOthers.length > 0 && (
+                        <div>
+                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2.5">
+                            <h2 className="font-mono text-xs font-bold tracking-widest text-zinc-300 uppercase">
+                              Rest of Search Results // {filteredAndSortedResults.length - totalMatchedCount} Total
+                            </h2>
+                            <span className="font-mono text-[11px] text-zinc-400">
+                              HIGHEST SEEDERS FIRST
+                            </span>
+                          </div>
+                          <div className="divide-y divide-zinc-800 border border-zinc-800 bg-[#101014]">
+                            {pageOthers.map(({ item, rank }) => (
+                              <ResultRow
+                                key={item.id}
+                                item={item}
+                                rank={rank}
+                                busy={resolvingId === item.id}
+                                copied={copiedId === item.id}
+                                onCopy={handleCopy}
+                                onLaunch={handleLaunch}
+                              />
+                            ))}
+                          </div>
                         </div>
-                      </nav>
+                      )}
                     </>
+                  ) : (
+                    <div>
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2.5">
+                        <h2 className="font-mono text-xs font-bold tracking-widest text-zinc-200 uppercase">
+                          Results // {visibleItems.length} of {filteredAndSortedResults.length} Shown ({searchData.totalRawHits} Raw)
+                        </h2>
+                        <span className="font-mono text-[11px] text-zinc-400">
+                          SORTED BY {sortBy.toUpperCase()}
+                        </span>
+                      </div>
+                      <div className="divide-y divide-zinc-800 border border-zinc-800 bg-[#101014]">
+                        {visibleItems.map(({ item, rank }) => (
+                          <ResultRow
+                            key={item.id}
+                            item={item}
+                            rank={rank}
+                            busy={resolvingId === item.id}
+                            copied={copiedId === item.id}
+                            onCopy={handleCopy}
+                            onLaunch={handleLaunch}
+                          />
+                        ))}
+                      </div>
+                    </div>
                   )}
-                </section>
-              </div>
-            )}
 
-            {/* Launched Magnet Bar */}
-            {launched && (
-              <div
-                role="region"
-                aria-label="Launched magnet link"
-                className="mt-6 border border-red-700 bg-[#140e10] p-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs font-semibold text-white sm:text-sm">
-                    <span className="font-mono text-red-400 uppercase">Magnet Ready // </span>
-                    {launched.title}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={launched.magnet}
-                      className="rounded-md bg-gradient-to-b from-red-600 to-red-700 px-4 py-1.5 font-mono text-xs font-bold tracking-wider text-white uppercase transition hover:from-red-500 hover:to-red-600"
-                    >
-                      Open Client
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => setLaunched(null)}
-                      className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-xs font-semibold text-zinc-200 uppercase transition hover:bg-zinc-800"
-                    >
-                      Close
-                    </button>
-                  </div>
-                </div>
-                <p className="mt-2 truncate font-mono text-[11px] text-zinc-300">
-                  {launched.magnet}
-                </p>
+                  {/* Progressive Show More Controls (No Resize Jumps) */}
+                  {visibleCount < filteredAndSortedResults.length && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border border-zinc-800 bg-[#101014] px-4 py-3">
+                      <p className="font-mono text-[11px] text-zinc-300">
+                        SHOWING {visibleItems.length} OF {filteredAndSortedResults.length} RESULTS
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount((c) => c + 20)}
+                          className="min-h-[36px] rounded-md border border-zinc-700 bg-zinc-900 px-3.5 py-1 font-mono text-[11px] font-semibold text-zinc-100 uppercase transition hover:border-zinc-500 hover:bg-zinc-800"
+                        >
+                          Show 20 More
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount(filteredAndSortedResults.length)}
+                          className="min-h-[36px] rounded-md border border-red-700/80 bg-red-950/60 px-3.5 py-1 font-mono text-[11px] font-semibold text-white uppercase transition hover:border-red-500 hover:bg-red-900/70"
+                        >
+                          Show All ({filteredAndSortedResults.length})
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* Launched Magnet Bar */}
+        {launched && (
+          <div
+            role="region"
+            aria-label="Launched magnet link"
+            className="mt-6 border border-red-700 bg-[#140e10] p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs font-semibold text-white sm:text-sm">
+                <span className="font-mono text-red-400 uppercase">Magnet Ready // </span>
+                {launched.title}
+              </p>
+              <div className="flex items-center gap-2">
+                <a
+                  href={launched.magnet}
+                  className="rounded-md bg-gradient-to-b from-red-600 to-red-700 px-4 py-1.5 font-mono text-xs font-bold tracking-wider text-white uppercase transition hover:from-red-500 hover:to-red-600"
+                >
+                  Open Client
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLaunched(null)}
+                  className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-xs font-semibold text-zinc-200 uppercase transition hover:bg-zinc-800"
+                >
+                  Close
+                </button>
               </div>
-            )}
-          </>
+            </div>
+            <p className="mt-2 truncate font-mono text-[11px] text-zinc-300">
+              {launched.magnet}
+            </p>
+          </div>
         )}
 
         <footer className="mt-14 border-t border-zinc-800 pt-5 text-center font-mono text-[11px] text-zinc-400">
           MYTORRENT // MIT LICENSE // STRICTLY FOR LEGAL &amp; OPEN-SOURCE P2P TRANSFERS
         </footer>
       </main>
+
+      {/* Native Modal Dialog: Cross-Platform Desktop Installers */}
+      <dialog
+        ref={platformsDialogRef}
+        aria-labelledby="platforms-dialog-title"
+        {...({ closedby: 'any' } as Record<string, string>)}
+        className="m-auto w-[min(92vw,640px)] border border-zinc-700 bg-[#101014] p-0 text-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-5 py-3.5">
+          <div>
+            <span className="font-mono text-[10px] font-bold tracking-widest text-red-400 uppercase">
+              Desktop v4.0
+            </span>
+            <h1 id="platforms-dialog-title" className="text-lg font-bold text-white">
+              MyTorrent Cross-Platform App
+            </h1>
+          </div>
+          <form method="dialog">
+            <button
+              type="submit"
+              aria-label="Close platforms dialog"
+              className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-xs text-zinc-200 uppercase transition hover:border-zinc-500 hover:text-white"
+            >
+              Close
+            </button>
+          </form>
+        </div>
+
+        <div className="space-y-4 p-5 text-xs text-zinc-300">
+          <p className="leading-relaxed">
+            Native desktop app for <strong className="text-white">Windows, macOS &amp; Linux</strong>{' '}
+            with progressive multi-source search, built-in libmpv stream player (VLC shortcuts,
+            buffered seek bar, audio/subtitle switching, live Save to Downloads), and OTA{' '}
+            <code>providers.json</code> updates.
+          </p>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <a
+              href={WINDOWS_SETUP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 font-mono text-xs font-semibold text-white transition hover:border-red-500"
+            >
+              <span>Windows (x64)</span>
+              <span className="text-zinc-400">.exe</span>
+            </a>
+            <a
+              href={MACOS_ARM64_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 font-mono text-xs font-semibold text-white transition hover:border-red-500"
+            >
+              <span>macOS (Apple Silicon)</span>
+              <span className="text-zinc-400">.dmg</span>
+            </a>
+            <a
+              href={MACOS_X64_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 font-mono text-xs font-semibold text-white transition hover:border-red-500"
+            >
+              <span>macOS (Intel)</span>
+              <span className="text-zinc-400">.dmg</span>
+            </a>
+            <a
+              href={LINUX_X64_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 font-mono text-xs font-semibold text-white transition hover:border-red-500"
+            >
+              <span>Linux (x64)</span>
+              <span className="text-zinc-400">.AppImage</span>
+            </a>
+          </div>
+
+          <div className="flex flex-col gap-2 border border-zinc-800 bg-zinc-950 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
+                Windows PowerShell One-Liner
+              </div>
+              <code className="mt-1 block overflow-x-auto font-mono text-[11px] text-white whitespace-nowrap">
+                {CLI_INSTALL_COMMAND}
+              </code>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyCliInstall}
+              className="min-h-[36px] shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider text-white uppercase transition hover:border-red-600 hover:bg-zinc-800"
+            >
+              {cliCmdCopied ? 'Copied ✓' : 'Copy'}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between border-t border-zinc-800 pt-3 font-mono text-[11px] text-zinc-400">
+            <span>Self-contained builds · No external runtime required</span>
+            <a
+              href={DESKTOP_RELEASES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-red-400 underline underline-offset-4 hover:text-red-300"
+            >
+              All GitHub Releases
+            </a>
+          </div>
+        </div>
+      </dialog>
+
+      {/* Native Modal Dialog: Legal Terms Consent */}
+      <dialog
+        ref={termsDialogRef}
+        aria-labelledby="terms-dialog-title"
+        {...({ closedby: 'any' } as Record<string, string>)}
+        className="m-auto w-[min(92vw,560px)] border border-zinc-700 bg-[#0e0e12] p-0 text-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-5 py-3.5">
+          <div>
+            <span className="inline-block bg-red-700 px-2 py-0.5 font-mono text-[10px] font-bold tracking-widest text-white uppercase">
+              Required Consent
+            </span>
+            <h1 id="terms-dialog-title" className="mt-1 text-lg font-black tracking-tight text-white">
+              Legal P2P Distribution Only
+            </h1>
+          </div>
+          <form method="dialog">
+            <button
+              type="submit"
+              aria-label="Close legal terms dialog"
+              className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-xs text-zinc-200 uppercase transition hover:border-zinc-500 hover:text-white"
+            >
+              Cancel
+            </button>
+          </form>
+        </div>
+
+        <div className="space-y-4 p-5">
+          <div className="divide-y divide-zinc-800 border border-zinc-800 bg-zinc-950 text-xs leading-relaxed text-zinc-300">
+            <div className="p-3">
+              <span className="mr-2 font-mono font-bold text-red-400">01 //</span>
+              <strong className="text-white">No Piracy:</strong> Do not search, download, or
+              distribute copyrighted files without explicit authorization.
+            </div>
+            <div className="p-3">
+              <span className="mr-2 font-mono font-bold text-red-400">02 //</span>
+              <strong className="text-white">Zero Hosting:</strong> No torrent files or media
+              are hosted, stored, or cached by this application.
+            </div>
+            <div className="p-3">
+              <span className="mr-2 font-mono font-bold text-red-400">03 //</span>
+              <strong className="text-white">User Compliance:</strong> You assume sole legal
+              responsibility for complying with applicable laws in your jurisdiction.
+            </div>
+          </div>
+
+          <form onSubmit={handleAcceptTermsModal} className="space-y-3">
+            <label
+              htmlFor="accept-terms-checkbox"
+              className="flex cursor-pointer items-start gap-3 border border-zinc-800 bg-zinc-950/90 p-3 text-xs text-zinc-200 transition hover:border-zinc-600"
+            >
+              <input
+                id="accept-terms-checkbox"
+                type="checkbox"
+                autoFocus
+                checked={checkboxChecked}
+                onChange={(e) => setCheckboxChecked(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-red-600"
+              />
+              <span>
+                I accept the{' '}
+                <strong className="text-white">Legal Disclaimer &amp; Terms of Use</strong> and
+                confirm I will use this tool solely for lawful transfers.
+              </span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={!checkboxChecked}
+              className="w-full rounded-md bg-gradient-to-b from-red-600 to-red-700 px-5 py-3 font-mono text-xs font-bold tracking-wider text-white uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition hover:from-red-500 hover:to-red-600 disabled:cursor-not-allowed disabled:from-zinc-800 disabled:to-zinc-800 disabled:text-zinc-400 disabled:shadow-none"
+            >
+              Accept Terms &amp; Continue
+            </button>
+          </form>
+        </div>
+      </dialog>
     </div>
   );
 }

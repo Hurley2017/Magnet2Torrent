@@ -1,43 +1,147 @@
 import * as cheerio from 'cheerio';
-import { PROVIDERS, type ProviderStat, type TorrentResult } from './catalog';
+import type { AnyNode } from 'domhandler';
+import {
+  BUNDLED_PROVIDERS_CONFIG,
+  type HtmlFieldRule,
+  type ProviderDefinition,
+  type ProvidersConfig,
+  type ProviderStat,
+  type TorrentResult,
+} from './catalog';
 
 const PROVIDER_TIMEOUT_MS = 3500;
+const REMOTE_CONFIG_TTL_MS = 5 * 60 * 1000;
 
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-const DEFAULT_TRACKERS = [
-  'udp://tracker.opentrackr.org:1337/announce',
-  'udp://open.demonii.com:1337/announce',
-  'udp://open.stealth.si:80/announce',
-  'udp://tracker.torrent.eu.org:451/announce',
-  'udp://explodie.org:6969/announce',
-  'udp://tracker-udp.gbitt.info:80/announce',
-  'udp://tracker.bittor.pw:1337/announce',
-  'udp://tracker.dler.org:6969/announce',
-  'udp://tracker.filemail.com:6969/announce',
-  'udp://tracker.qu.ax:6969/announce',
-  'http://tracker.opentrackr.org:1337/announce',
-  'https://tracker.opentrackr.org:443/announce',
-];
+let cachedRemoteConfig: { config: ProvidersConfig; loadedAt: number } | null = null;
 
-const ALLOWED_MAGNET_HOSTS = new Set([
-  '1337x.to',
-  'www.1337x.to',
-  'x1337x.cc',
-  'www.limetorrents.lol',
-  'limetorrents.lol',
-  'www.limetorrents.info',
-  'limetorrents.info',
-  'eztvx.to',
-  'eztv.re',
-  'nyaa.si',
-  'archive.org',
-]);
+/** Mirrors desktop `ProviderConfigManager.IsPrivateOrLoopbackHost`. */
+export function isPrivateOrLoopbackHost(host: string): boolean {
+  const h = host.trim().replace(/^\[|\]$/g, '').toLowerCase();
+  if (!h) return true;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) {
+    return true;
+  }
 
-export function buildMagnet(infoHash: string, title: string): string {
+  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    );
+  }
+
+  if (h.includes(':')) {
+    // IPv6 literal: loopback, unspecified, unique-local, link/site-local, multicast, v4-mapped
+    if (h === '::' || h === '::1') return true;
+    if (/^f[cd][0-9a-f]{2}:/.test(h)) return true; // fc00::/7
+    if (/^fe[89ab][0-9a-f]:/.test(h)) return true; // fe80::/10
+    if (/^fec[0-9a-f]:|^fed[0-9a-f]:|^fee[0-9a-f]:|^fef[0-9a-f]:/.test(h)) return true; // site-local
+    if (/^ff[0-9a-f]{2}:/.test(h)) return true; // multicast
+    const mapped = h.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+    if (mapped) return isPrivateOrLoopbackHost(mapped[1]);
+    if (h.startsWith('::ffff:')) return true; // hex-form v4-mapped: reject conservatively
+  }
+
+  return false;
+}
+
+/** HTTPS-only, non-private/loopback host policy applied to every URL in a remote config. */
+export function isAllowedRemoteUrl(candidate: unknown): boolean {
+  if (typeof candidate !== 'string' || !candidate.trim()) return false;
+  try {
+    const url = new URL(candidate.replace(/\{\{\w+\}\}/g, 'x'));
+    return url.protocol === 'https:' && !url.username && !url.password && !isPrivateOrLoopbackHost(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function areProviderUrlsAllowed(provider: unknown): boolean {
+  if (!provider || typeof provider !== 'object') return false;
+  const p = provider as Partial<ProviderDefinition>;
+  if (typeof p.name !== 'string' || !p.name.trim()) return false;
+  if (!isAllowedRemoteUrl(p.baseUrl)) return false;
+  if (p.urlTemplate !== undefined && !isAllowedRemoteUrl(p.urlTemplate)) return false;
+  if (p.movieUrlTemplate !== undefined && !isAllowedRemoteUrl(p.movieUrlTemplate)) return false;
+  if (p.seriesUrlTemplate !== undefined && !isAllowedRemoteUrl(p.seriesUrlTemplate)) return false;
+  if (p.mirrors !== undefined) {
+    if (!Array.isArray(p.mirrors) || !p.mirrors.every((m) => isAllowedRemoteUrl(m))) return false;
+  }
+  return true;
+}
+
+function isValidProvidersConfig(candidate: unknown): candidate is ProvidersConfig {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const cfg = candidate as Partial<ProvidersConfig>;
+  const shapeOk =
+    cfg.schemaVersion === 1 &&
+    typeof cfg.version === 'string' &&
+    Array.isArray(cfg.defaultTrackers) &&
+    Array.isArray(cfg.allowedMagnetHosts) &&
+    Array.isArray(cfg.providers) &&
+    cfg.providers.length > 0 &&
+    !!cfg.magnetResolver &&
+    typeof cfg.magnetResolver.directMagnetSelector === 'string' &&
+    typeof cfg.magnetResolver.rawMagnetRegex === 'string';
+  if (!shapeOk) return false;
+
+  // Same HTTPS / non-private host validation as the desktop ProviderConfigManager.
+  const hostsOk = cfg.allowedMagnetHosts!.every(
+    (h) => typeof h === 'string' && h.trim().length > 0 && !isPrivateOrLoopbackHost(h)
+  );
+  return hostsOk && cfg.providers!.every(areProviderUrlsAllowed);
+}
+
+export async function getActiveProvidersConfig(): Promise<ProvidersConfig> {
+  const remoteUrl = process.env.PROVIDERS_CONFIG_URL?.trim();
+  if (!remoteUrl || !isAllowedRemoteUrl(remoteUrl)) {
+    return BUNDLED_PROVIDERS_CONFIG;
+  }
+
+  const now = Date.now();
+  if (cachedRemoteConfig && now - cachedRemoteConfig.loadedAt < REMOTE_CONFIG_TTL_MS) {
+    return cachedRemoteConfig.config;
+  }
+
+  try {
+    const res = await fetch(remoteUrl, {
+      headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(2500),
+      cache: 'no-store',
+      // Never follow redirects: a 302 could point the config fetch at a private/loopback target.
+      redirect: 'error',
+    });
+    if (res.ok) {
+      const parsed: unknown = await res.json();
+      if (isValidProvidersConfig(parsed)) {
+        cachedRemoteConfig = { config: parsed, loadedAt: now };
+        return parsed;
+      }
+    }
+  } catch {
+    // Fall back safely to bundled providers.json
+  }
+
+  return cachedRemoteConfig?.config ?? BUNDLED_PROVIDERS_CONFIG;
+}
+
+export function buildMagnet(
+  infoHash: string,
+  title: string,
+  trackers: string[] = BUNDLED_PROVIDERS_CONFIG.defaultTrackers
+): string {
   const cleanHash = infoHash.trim();
-  const tr = DEFAULT_TRACKERS.map((t) => `tr=${encodeURIComponent(t)}`).join('&');
+  const tr = trackers.map((t) => `tr=${encodeURIComponent(t)}`).join('&');
   return `magnet:?xt=urn:btih:${cleanHash}&dn=${encodeURIComponent(title)}&${tr}`;
 }
 
@@ -87,6 +191,43 @@ function parseIntSafe(val: unknown): number {
   return 0;
 }
 
+function parseNumberSafe(val: unknown): number {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  if (typeof val === 'string') {
+    const n = Number(val.trim());
+    return Number.isFinite(n) ? n : 0;
+  }
+  return 0;
+}
+
+function asString(val: unknown): string {
+  if (typeof val === 'string') return val;
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+  if (Array.isArray(val) && val.length > 0 && typeof val[0] === 'string') return val[0];
+  return '';
+}
+
+function formatAgeFromEpoch(epochSec: number): string {
+  if (!Number.isFinite(epochSec) || epochSec <= 0) return '';
+  return new Date(epochSec * 1000).toISOString().slice(0, 10);
+}
+
+function formatTimeValue(raw: unknown, format?: string): string {
+  if (format === 'unix') {
+    return formatAgeFromEpoch(parseNumberSafe(raw));
+  }
+  const str = asString(raw).trim();
+  if (!str) return '';
+  if (format === 'isoDatePrefix') {
+    return str.length >= 10 ? str.slice(0, 10) : str;
+  }
+  if (format === 'dateParse') {
+    const dt = new Date(str);
+    return Number.isNaN(dt.getTime()) ? '' : dt.toISOString().slice(0, 10);
+  }
+  return str;
+}
+
 async function fetchText(url: string, timeoutMs = PROVIDER_TIMEOUT_MS): Promise<string> {
   const res = await fetch(url, {
     headers: {
@@ -125,199 +266,340 @@ async function fetchJson<T>(
   return res.json() as Promise<T>;
 }
 
-function formatAgeFromEpoch(epochSec: number): string {
-  if (!Number.isFinite(epochSec) || epochSec <= 0) return '';
-  return new Date(epochSec * 1000).toISOString().slice(0, 10);
+function encodeProviderQuery(provider: ProviderDefinition, rawQuery: string): string {
+  let effective = rawQuery.trim();
+  if (provider.queryTransform) {
+    effective = provider.queryTransform.replace(/\{\{rawQuery\}\}/g, effective);
+  }
+  if (provider.queryMode === 'slug') {
+    effective = effective.replace(/\s+/g, '-');
+  }
+  return encodeURIComponent(effective);
 }
 
-// ─── Individual Provider Implementations (All Categories) ────────────────────
-
-async function searchThePirateBay(query: string): Promise<TorrentResult[]> {
-  const url = `https://apibay.org/q.php?q=${encodeURIComponent(query)}&cat=`;
-  type TpbItem = {
-    id: string;
-    name: string;
-    info_hash: string;
-    leechers: string;
-    seeders: string;
-    size: string;
-    added: string;
-  };
-
-  const data = await fetchJson<TpbItem[]>(url);
-  if (!Array.isArray(data)) return [];
-
-  return data
-    .filter(
-      (r) =>
-        r &&
-        r.id !== '0' &&
-        r.info_hash &&
-        r.info_hash !== '0000000000000000000000000000000000000000' &&
-        r.name !== 'No results returned'
-    )
-    .map((r) => {
-      const bytes = Number(r.size) || 0;
-      return {
-        id: `tpb-${r.id}`,
-        title: r.name,
-        provider: 'ThePirateBay',
-        size: humanizeSize(bytes),
-        sizeBytes: bytes,
-        seeds: parseIntSafe(r.seeders),
-        peers: parseIntSafe(r.leechers),
-        time: formatAgeFromEpoch(Number(r.added)),
-        magnet: buildMagnet(r.info_hash, r.name),
-        desc: `https://thepiratebay.org/description.php?id=${r.id}`,
-      };
-    });
+function getByPath(obj: unknown, path?: string): unknown {
+  if (!path) return obj;
+  let cur: unknown = obj;
+  for (const seg of path.split('.')) {
+    if (!cur || typeof cur !== 'object') return undefined;
+    cur = (cur as Record<string, unknown>)[seg];
+  }
+  return cur;
 }
 
-async function searchKnaben(query: string): Promise<TorrentResult[]> {
-  type KnabenHit = {
-    id: string;
-    title: string;
-    bytes: number;
-    seeders: number;
-    peers: number;
-    date?: string;
-    magnetUrl?: string;
-    hash?: string;
-    details?: string;
-  };
+function resolveField(
+  item: Record<string, unknown>,
+  child: Record<string, unknown> | null,
+  fieldExpr?: string
+): unknown {
+  if (!fieldExpr) return undefined;
+  if (fieldExpr.startsWith('child.')) {
+    return child ? getByPath(child, fieldExpr.slice('child.'.length)) : undefined;
+  }
+  return getByPath(item, fieldExpr);
+}
 
-  const json = await fetchJson<{ hits?: KnabenHit[] }>('https://api.knaben.org/v1', {
-    method: 'POST',
-    body: JSON.stringify({
-      query,
-      size: 35,
-      order_by: 'seeders',
-      order_direction: 'desc',
-      hide_unsafe: true,
-    }),
+function renderTemplate(
+  template: string,
+  vars: Record<string, string>,
+  item: Record<string, unknown>,
+  child: Record<string, unknown> | null
+): string {
+  return template.replace(/\{\{([^}]+)\}\}/g, (_, key: string) => {
+    const k = key.trim();
+    if (k in vars) return vars[k];
+    return asString(resolveField(item, child, k));
   });
-
-  if (!Array.isArray(json?.hits)) return [];
-
-  return json.hits
-    .filter((h) => h && h.title && (h.magnetUrl || h.hash))
-    .map((h) => ({
-      id: `knaben-${h.id}`,
-      title: h.title,
-      provider: 'Knaben',
-      size: humanizeSize(h.bytes || 0),
-      sizeBytes: Number(h.bytes) || 0,
-      seeds: parseIntSafe(h.seeders),
-      peers: parseIntSafe(h.peers),
-      time: h.date ? h.date.slice(0, 10) : '',
-      magnet: h.magnetUrl || buildMagnet(h.hash || '', h.title),
-      desc: h.details || undefined,
-    }));
 }
 
-async function searchTorrentsCsv(query: string): Promise<TorrentResult[]> {
-  const url = `https://torrents-csv.com/service/search?q=${encodeURIComponent(query)}&size=35`;
-  type CsvTorrent = {
-    id?: number;
-    infohash: string;
-    name: string;
-    size_bytes: number;
-    created_unix: number;
-    seeders: number;
-    leechers: number;
-  };
-
-  const json = await fetchJson<{ torrents?: CsvTorrent[] }>(url);
-  if (!Array.isArray(json?.torrents)) return [];
-
-  return json.torrents
-    .filter((t) => t && t.infohash && t.name)
-    .map((t, idx) => ({
-      id: `tcsv-${t.id ?? idx}-${t.infohash.slice(0, 8)}`,
-      title: t.name,
-      provider: 'TorrentsCSV',
-      size: humanizeSize(t.size_bytes),
-      sizeBytes: Number(t.size_bytes) || 0,
-      seeds: parseIntSafe(t.seeders),
-      peers: parseIntSafe(t.leechers),
-      time: formatAgeFromEpoch(Number(t.created_unix)),
-      magnet: buildMagnet(t.infohash, t.name),
-    }));
+function substituteBodyTemplate(value: unknown, rawQuery: string): unknown {
+  if (typeof value === 'string') {
+    return value.replace(/\{\{rawQuery\}\}/g, rawQuery);
+  }
+  if (Array.isArray(value)) {
+    return value.map((v) => substituteBodyTemplate(v, rawQuery));
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = substituteBodyTemplate(v, rawQuery);
+    }
+    return out;
+  }
+  return value;
 }
 
-async function searchInternetArchive(query: string): Promise<TorrentResult[]> {
-  const searchExpr = `(${query}) AND format:"Archive BitTorrent"`;
-  const url =
-    `https://archive.org/advancedsearch.php?q=${encodeURIComponent(searchExpr)}` +
-    '&fl%5B%5D=identifier,title,item_size,btih,downloads,publicdate&sort%5B%5D=downloads+desc&rows=20&output=json';
+// ─── Generic Declarative Provider Runners ────────────────────────────────────
 
-  type ArchiveDoc = {
-    identifier: string;
-    title?: string | string[];
-    item_size?: number;
-    btih?: string;
-    publicdate?: string;
-  };
+async function runJsonProvider(
+  provider: ProviderDefinition,
+  rawQuery: string,
+  trackers: string[]
+): Promise<TorrentResult[]> {
+  const encodedQuery = encodeProviderQuery(provider, rawQuery);
+  const url = (provider.urlTemplate || '').replace(/\{\{query\}\}/g, encodedQuery);
+  const method = provider.method || 'GET';
+  const body =
+    method === 'POST' && provider.bodyTemplate
+      ? JSON.stringify(substituteBodyTemplate(provider.bodyTemplate, rawQuery.trim()))
+      : undefined;
 
-  const json = await fetchJson<{ response?: { docs?: ArchiveDoc[] } }>(url);
-  const docs = json?.response?.docs;
-  if (!Array.isArray(docs)) return [];
+  let data: unknown;
+  try {
+    data = await fetchJson<unknown>(url, { method, body }, PROVIDER_TIMEOUT_MS);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    const isTimeout = msg.includes('abort') || msg.includes('Timeout') || msg.includes('timed out');
+    if (isTimeout && provider.retryOnTimeoutMs && provider.retryOnTimeoutMs > 0) {
+      data = await fetchJson<unknown>(url, { method, body }, provider.retryOnTimeoutMs);
+    } else {
+      throw err;
+    }
+  }
 
-  return docs
-    .filter((d) => d && d.identifier && d.btih)
-    .map((d) => {
-      const title = Array.isArray(d.title) ? d.title[0] : d.title || d.identifier;
-      const bytes = Number(d.item_size) || 0;
-      return {
-        id: `ia-${d.identifier}`,
-        title,
-        provider: 'InternetArchive',
-        size: humanizeSize(bytes),
-        sizeBytes: bytes,
-        seeds: 0,
-        peers: 0,
-        time: d.publicdate ? d.publicdate.slice(0, 10) : '',
-        magnet: buildMagnet(d.btih!, title),
-        desc: `https://archive.org/details/${d.identifier}`,
-      };
-    });
-}
-
-async function searchLimeTorrents(query: string): Promise<TorrentResult[]> {
-  const baseUrl = 'https://www.limetorrents.lol';
-  const url = `${baseUrl}/search/all/${encodeURIComponent(query)}/seeds/1/`;
-
-  const html = await fetchText(url);
-  const $ = cheerio.load(html);
+  const fields = provider.jsonFields;
+  if (!fields) return [];
+  const prefix = provider.idPrefix || provider.name.toLowerCase();
   const results: TorrentResult[] = [];
 
-  $('.table2 tr').each((idx, el) => {
-    if (idx === 0) return;
-    const nameLink = $(el).find('.tt-name > a:nth-child(2)');
-    const title = nameLink.text().trim();
-    const href = nameLink.attr('href');
-    if (!title || !href) return;
+  if (provider.rootKind === 'objectMap') {
+    if (!data || Array.isArray(data) || typeof data !== 'object') return [];
+    for (const [entryKey, rawVal] of Object.entries(data as Record<string, unknown>)) {
+      if (!rawVal || typeof rawVal !== 'object') continue;
+      const item = rawVal as Record<string, unknown>;
+      const childrenRaw = provider.expandArray ? getByPath(item, provider.expandArray) : [item];
+      if (!Array.isArray(childrenRaw)) continue;
 
-    const desc = href.startsWith('http') ? href : `${baseUrl}${href}`;
-    const link = $(el).find('a.csprite_dl14').attr('href') || undefined;
-    const seeds = parseIntSafe($(el).find('.tdseed').text());
-    const peers = parseIntSafe($(el).find('.tdleech').text());
-    const rawTime = $(el).find('td.tdnormal').eq(0).text().trim();
-    const time = rawTime.split(' - ')[0]?.trim() || rawTime;
-    const size = $(el).find('td.tdnormal').eq(1).text().trim() || 'N/A';
+      for (const rawChild of childrenRaw) {
+        if (!rawChild || typeof rawChild !== 'object') continue;
+        const child = rawChild as Record<string, unknown>;
+        const magnet = asString(resolveField(item, child, fields.magnet)).trim();
+        const infoHash = asString(resolveField(item, child, fields.infoHash)).trim();
+        if (!magnet && !infoHash) continue;
 
-    let magnet: string | undefined;
-    if (link) {
-      const hashMatch = link.match(/\/([A-Fa-f0-9]{40})\.torrent/);
-      if (hashMatch) {
-        magnet = buildMagnet(hashMatch[1], title);
+        const vars = { key: entryKey };
+        const id = fields.idTemplate
+          ? renderTemplate(fields.idTemplate, vars, item, child)
+          : `${prefix}-${entryKey}`;
+        const title = fields.titleTemplate
+          ? renderTemplate(fields.titleTemplate, vars, item, child)
+          : asString(resolveField(item, child, fields.title)).trim() || entryKey;
+
+        let bytes = parseNumberSafe(resolveField(item, child, fields.sizeBytes));
+        if (bytes <= 0 && fields.sizeBytesRegexFromMagnet && magnet) {
+          const m = magnet.match(new RegExp(fields.sizeBytesRegexFromMagnet, 'i'));
+          if (m && m[1]) bytes = Number(m[1]) || 0;
+        }
+
+        let desc: string | undefined;
+        if (fields.descTemplate) {
+          const reqField = fields.descRequiredField
+            ? asString(resolveField(item, child, fields.descRequiredField)).trim()
+            : 'ok';
+          if (reqField) {
+            desc = renderTemplate(fields.descTemplate, vars, item, child);
+          }
+        } else if (fields.desc) {
+          desc = asString(resolveField(item, child, fields.desc)).trim() || undefined;
+        }
+
+        results.push({
+          id,
+          title,
+          provider: provider.name,
+          size: humanizeSize(bytes),
+          sizeBytes: bytes,
+          seeds: parseIntSafe(resolveField(item, child, fields.seeds)),
+          peers: parseIntSafe(resolveField(item, child, fields.peers)),
+          time: formatTimeValue(resolveField(item, child, fields.time), fields.timeFormat),
+          magnet: magnet || buildMagnet(infoHash, title, trackers),
+          desc,
+        });
+      }
+    }
+    return results;
+  }
+
+  const arr = getByPath(data, provider.itemsPath);
+  if (!Array.isArray(arr)) return [];
+
+  arr.forEach((rawItem, idx) => {
+    if (!rawItem || typeof rawItem !== 'object') return;
+    const item = rawItem as Record<string, unknown>;
+
+    if (provider.skipWhen) {
+      for (const rule of provider.skipWhen) {
+        if (asString(getByPath(item, rule.field)) === rule.equals) return;
       }
     }
 
+    const childrenRaw: Array<Record<string, unknown> | null> = provider.expandArray
+      ? (() => {
+          const nested = getByPath(item, provider.expandArray);
+          return Array.isArray(nested)
+            ? nested.filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
+            : [];
+        })()
+      : [null];
+
+    childrenRaw.forEach((child, childIdx) => {
+      const rawId = asString(resolveField(item, child, fields.id)).trim();
+      const idVal = rawId || String(idx + 1);
+      const vars = { id: idVal };
+
+      const rawTitle = fields.titleTemplate
+        ? renderTemplate(fields.titleTemplate, vars, item, child).trim()
+        : asString(resolveField(item, child, fields.title)).trim() || rawId;
+      const rawMagnet = asString(resolveField(item, child, fields.magnet)).trim();
+      const rawHash = asString(resolveField(item, child, fields.infoHash)).trim();
+
+      if (!rawTitle || (!rawMagnet && !rawHash)) return;
+
+      const bytes = parseNumberSafe(resolveField(item, child, fields.sizeBytes));
+      const shortHash = rawHash ? rawHash.slice(0, 8) : '';
+      const id =
+        fields.idTemplate
+          ? renderTemplate(fields.idTemplate, vars, item, child)
+          : provider.name === 'TorrentsCSV'
+            ? `${prefix}-${idVal}-${shortHash}`
+            : child
+              ? `${prefix}-${idVal}-${childIdx + 1}`
+              : `${prefix}-${idVal}`;
+
+      let desc: string | undefined;
+      if (fields.descTemplate && idVal) {
+        desc = renderTemplate(fields.descTemplate, vars, item, child);
+      } else if (fields.desc) {
+        desc = asString(resolveField(item, child, fields.desc)).trim() || undefined;
+      }
+
+      results.push({
+        id,
+        title: rawTitle,
+        provider: provider.name,
+        size: humanizeSize(bytes),
+        sizeBytes: bytes,
+        seeds: parseIntSafe(resolveField(item, child, fields.seeds)),
+        peers: parseIntSafe(resolveField(item, child, fields.peers)),
+        time: formatTimeValue(resolveField(item, child, fields.time), fields.timeFormat),
+        magnet: rawMagnet || buildMagnet(rawHash, rawTitle, trackers),
+        desc,
+      });
+    });
+  });
+
+  return results;
+}
+
+function extractHtmlField(
+  $: cheerio.CheerioAPI,
+  row: cheerio.Cheerio<AnyNode>,
+  rule: HtmlFieldRule | undefined,
+  baseUrl: string
+): string {
+  if (!rule || !rule.selector) return '';
+  let matches = row.find(rule.selector);
+  if (matches.length === 0) return '';
+
+  if (typeof rule.eq === 'number') {
+    matches = rule.eq < 0 ? matches.eq(matches.length + rule.eq) : matches.eq(rule.eq);
+  } else {
+    matches = matches.first();
+  }
+
+  let val = '';
+  if (rule.attr) {
+    val = (matches.attr(rule.attr) || '').trim();
+  } else if (rule.removeSelector) {
+    const cloned = matches.clone();
+    cloned.find(rule.removeSelector).remove();
+    val = cloned.text().trim();
+  } else {
+    val = matches.text().trim();
+  }
+
+  if (!val) return '';
+
+  if (rule.regex) {
+    const m = val.match(new RegExp(rule.regex, 'i'));
+    val = m ? (m[rule.regexGroup ?? 1] || '') : '';
+  }
+
+  if (rule.splitBefore && val) {
+    val = val.split(rule.splitBefore)[0]?.trim() || val;
+  }
+
+  if (typeof rule.slice === 'number' && rule.slice > 0 && val.length > rule.slice) {
+    val = val.slice(0, rule.slice);
+  }
+
+  if (rule.resolveUrl && val && !/^https?:\/\//i.test(val)) {
+    val = `${baseUrl}${val.startsWith('/') ? '' : '/'}${val}`;
+  }
+
+  return val;
+}
+
+async function runHtmlProvider(
+  provider: ProviderDefinition,
+  rawQuery: string,
+  trackers: string[]
+): Promise<TorrentResult[]> {
+  const mirrors = provider.mirrors?.length ? provider.mirrors : [provider.baseUrl];
+  const encodedQuery = encodeProviderQuery(provider, rawQuery);
+  const path = (provider.pathTemplate || '').replace(/\{\{query\}\}/g, encodedQuery);
+
+  let html = '';
+  let activeBaseUrl = mirrors[0];
+  let lastError: unknown = null;
+
+  for (const baseUrl of mirrors) {
+    try {
+      html = await fetchText(`${baseUrl}${path}`, PROVIDER_TIMEOUT_MS);
+      activeBaseUrl = baseUrl;
+      lastError = null;
+      break;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  if (lastError) {
+    throw lastError;
+  }
+
+  const fields = provider.htmlFields;
+  if (!fields || !provider.rowSelector) return [];
+
+  const $ = cheerio.load(html);
+  const prefix = provider.idPrefix || provider.name.toLowerCase();
+  const skipRows = provider.skipRows ?? 0;
+  const results: TorrentResult[] = [];
+
+  $(provider.rowSelector).each((idx, el) => {
+    if (idx < skipRows) return;
+    const row = $(el);
+
+    const title = extractHtmlField($, row, fields.title, activeBaseUrl);
+    if (!title) return;
+
+    const desc = extractHtmlField($, row, fields.desc, activeBaseUrl) || undefined;
+    if (provider.supportsDirectMagnet === false && !desc) return;
+
+    const link = extractHtmlField($, row, fields.link, activeBaseUrl) || undefined;
+    const directMagnet = extractHtmlField($, row, fields.magnet, activeBaseUrl) || undefined;
+    const infoHash = extractHtmlField($, row, fields.infoHash, activeBaseUrl);
+    const magnet = directMagnet || (infoHash ? buildMagnet(infoHash, title, trackers) : undefined);
+
+    const size = extractHtmlField($, row, fields.size, activeBaseUrl) || 'N/A';
+    const time = extractHtmlField($, row, fields.time, activeBaseUrl);
+    const seeds = parseIntSafe(extractHtmlField($, row, fields.seeds, activeBaseUrl));
+    const peers = parseIntSafe(extractHtmlField($, row, fields.peers, activeBaseUrl));
+
     results.push({
-      id: `lime-${idx}-${title.slice(0, 12)}`,
+      id: `${prefix}-${idx}-${title.slice(0, 12)}`,
       title,
-      provider: 'LimeTorrents',
+      provider: provider.name,
       size,
       sizeBytes: parseSizeToBytes(size),
       seeds,
@@ -332,167 +614,6 @@ async function searchLimeTorrents(query: string): Promise<TorrentResult[]> {
   return results;
 }
 
-async function searchNyaa(query: string): Promise<TorrentResult[]> {
-  const baseUrl = 'https://nyaa.si';
-  const url = `${baseUrl}/?f=0&c=0_0&q=${encodeURIComponent(query)}&s=seeders&o=desc`;
-
-  const html = await fetchText(url);
-  const $ = cheerio.load(html);
-  const results: TorrentResult[] = [];
-
-  $('table.torrent-list tbody tr').each((idx, el) => {
-    const titleEl = $(el).find('td:nth-child(2) a:not(.comments)').last();
-    const title = titleEl.text().trim();
-    const href = titleEl.attr('href');
-    if (!title) return;
-
-    const magnet = $(el).find('a[href^="magnet:"]').attr('href') || undefined;
-    const size = $(el).find('td:nth-child(4)').text().trim() || 'N/A';
-    const time = $(el).find('td:nth-child(5)').text().trim().slice(0, 10);
-    const seeds = parseIntSafe($(el).find('td:nth-child(6)').text());
-    const peers = parseIntSafe($(el).find('td:nth-child(7)').text());
-    const desc = href ? (href.startsWith('http') ? href : `${baseUrl}${href}`) : undefined;
-
-    results.push({
-      id: `nyaa-${idx}-${title.slice(0, 12)}`,
-      title,
-      provider: 'Nyaa',
-      size,
-      sizeBytes: parseSizeToBytes(size),
-      seeds,
-      peers,
-      time,
-      magnet,
-      desc,
-    });
-  });
-
-  return results;
-}
-
-async function searchSubsPlease(query: string): Promise<TorrentResult[]> {
-  const url = `https://subsplease.org/api/?f=search&tz=UTC&s=${encodeURIComponent(query)}`;
-  type SpRelease = {
-    release_date?: string;
-    page?: string;
-    downloads?: Array<{ res: string; magnet: string }>;
-  };
-
-  const data = await fetchJson<Record<string, SpRelease> | unknown[]>(url);
-  if (!data || Array.isArray(data)) return [];
-
-  const out: TorrentResult[] = [];
-  for (const [key, item] of Object.entries(data)) {
-    if (!item || !Array.isArray(item.downloads)) continue;
-    for (const dl of item.downloads) {
-      if (!dl.magnet) continue;
-      const sizeMatch = dl.magnet.match(/[?&]xl=(\d+)/);
-      const bytes = sizeMatch ? Number(sizeMatch[1]) : 0;
-      const dateStr = item.release_date ? new Date(item.release_date).toISOString().slice(0, 10) : '';
-      out.push({
-        id: `sp-${key}-${dl.res}`,
-        title: `[SubsPlease] ${key} (${dl.res}p)`,
-        provider: 'SubsPlease',
-        size: humanizeSize(bytes),
-        sizeBytes: bytes,
-        seeds: 0,
-        peers: 0,
-        time: dateStr,
-        magnet: dl.magnet,
-        desc: item.page ? `https://subsplease.org/shows/${item.page}` : undefined,
-      });
-    }
-  }
-  return out;
-}
-
-async function search1337x(query: string): Promise<TorrentResult[]> {
-  const baseUrl = 'https://www.1337x.to';
-  const url = `${baseUrl}/search/${encodeURIComponent(query)}/1/`;
-
-  const html = await fetchText(url);
-  const $ = cheerio.load(html);
-  const results: TorrentResult[] = [];
-
-  $('tbody > tr').each((idx, el) => {
-    const titleLink = $(el).find('td.name a:nth-child(2)');
-    const title = titleLink.text().trim();
-    const href = titleLink.attr('href');
-    if (!title || !href) return;
-
-    const desc = href.startsWith('http') ? href : `${baseUrl}${href}`;
-    const seeds = parseIntSafe($(el).find('.seeds').text());
-    const peers = parseIntSafe($(el).find('.leeches').text());
-    const time = $(el).find('.coll-date').text().trim();
-    const sizeCell = $(el).find('.size').clone();
-    sizeCell.find('span').remove();
-    const size = sizeCell.text().trim() || 'N/A';
-
-    results.push({
-      id: `1337x-${idx}-${href.slice(-12)}`,
-      title,
-      provider: '1337x',
-      size,
-      sizeBytes: parseSizeToBytes(size),
-      seeds,
-      peers,
-      time,
-      desc,
-    });
-  });
-
-  return results;
-}
-
-async function searchEztv(query: string): Promise<TorrentResult[]> {
-  const baseUrl = 'https://eztvx.to';
-  const slug = encodeURIComponent(query.trim().replace(/\s+/g, '-'));
-  const url = `${baseUrl}/search/${slug}`;
-  const html = await fetchText(url);
-  const $ = cheerio.load(html);
-  const results: TorrentResult[] = [];
-
-  $('tr.forum_header_border').each((idx, el) => {
-    const titleEl = $(el).find('a.epinfo');
-    const title = titleEl.text().trim();
-    if (!title) return;
-
-    const magnet = $(el).find('a.magnet').attr('href') || undefined;
-    const href = titleEl.attr('href');
-    const desc = href ? (href.startsWith('http') ? href : `${baseUrl}${href}`) : undefined;
-    const size = $(el).find('td.forum_thread_post').eq(3).text().trim() || 'N/A';
-    const time = $(el).find('td.forum_thread_post').eq(4).text().trim();
-    const seeds = parseIntSafe($(el).find('td.forum_thread_post_end').text());
-
-    results.push({
-      id: `eztv-${idx}-${title.slice(0, 12)}`,
-      title,
-      provider: 'EZTV',
-      size,
-      sizeBytes: parseSizeToBytes(size),
-      seeds,
-      peers: 0,
-      time,
-      magnet,
-      desc,
-    });
-  });
-
-  return results;
-}
-
-const PROVIDER_RUNNERS: Record<string, (query: string) => Promise<TorrentResult[]>> = {
-  ThePirateBay: searchThePirateBay,
-  Knaben: searchKnaben,
-  TorrentsCSV: searchTorrentsCsv,
-  LimeTorrents: searchLimeTorrents,
-  InternetArchive: searchInternetArchive,
-  Nyaa: searchNyaa,
-  SubsPlease: searchSubsPlease,
-  '1337x': search1337x,
-  EZTV: searchEztv,
-};
-
 // ─── Unified Search & Magnet Resolution ──────────────────────────────────────
 
 export async function searchAllProviders(query: string): Promise<{
@@ -500,43 +621,51 @@ export async function searchAllProviders(query: string): Promise<{
   totalRawHits: number;
   providerStats: ProviderStat[];
 }> {
-  const tasks = PROVIDERS.map(async (info): Promise<{ stat: ProviderStat; items: TorrentResult[] }> => {
-    const runner = PROVIDER_RUNNERS[info.name];
-    const start = Date.now();
-    try {
-      const items = await runner(query);
-      const durationMs = Date.now() - start;
-      return {
-        stat: {
-          name: info.name,
-          status: items.length > 0 ? 'ok' : 'empty',
-          count: items.length,
-          durationMs,
-        },
-        items,
-      };
-    } catch (err) {
-      const durationMs = Date.now() - start;
-      const message = err instanceof Error ? err.message : 'Unavailable';
-      const isTimeout =
-        message.includes('abort') || message.includes('Timeout') || message.includes('timed out');
-      return {
-        stat: {
-          name: info.name,
-          status: isTimeout ? 'timeout' : 'error',
-          count: 0,
-          durationMs,
-          error: isTimeout ? 'Timed out' : message,
-        },
-        items: [],
-      };
+  const config = await getActiveProvidersConfig();
+
+  const queryProviders = config.providers.filter((p) => p.type !== 'stremio');
+  const tasks = queryProviders.map(
+    async (provider): Promise<{ stat: ProviderStat; items: TorrentResult[] }> => {
+      const start = Date.now();
+      try {
+        const items =
+          provider.type === 'json'
+            ? await runJsonProvider(provider, query, config.defaultTrackers)
+            : await runHtmlProvider(provider, query, config.defaultTrackers);
+        const durationMs = Date.now() - start;
+        return {
+          stat: {
+            name: provider.name,
+            status: items.length > 0 ? 'ok' : 'empty',
+            count: items.length,
+            durationMs,
+          },
+          items,
+        };
+      } catch (err) {
+        const durationMs = Date.now() - start;
+        const message = err instanceof Error ? err.message : 'Unavailable';
+        const isTimeout =
+          message.includes('abort') ||
+          message.includes('Timeout') ||
+          message.includes('timed out');
+        return {
+          stat: {
+            name: provider.name,
+            status: isTimeout ? 'timeout' : 'error',
+            count: 0,
+            durationMs,
+            error: isTimeout ? 'Timed out' : message,
+          },
+          items: [],
+        };
+      }
     }
-  });
+  );
 
   const settled = await Promise.all(tasks);
   const providerStats = settled.map((s) => s.stat);
   const rawResults = settled.flatMap((s) => s.items);
-
   const sorted = [...rawResults].sort((a, b) => b.seeds - a.seeds);
 
   return {
@@ -546,7 +675,119 @@ export async function searchAllProviders(query: string): Promise<{
   };
 }
 
+export async function searchStremioProvidersByImdb(
+  movieImdbId?: string | null,
+  seriesImdbId?: string | null
+): Promise<Array<{ stat: ProviderStat; items: TorrentResult[] }>> {
+  const config = await getActiveProvidersConfig();
+  const stremioProviders = config.providers.filter((p) => p.type === 'stremio');
+  if (stremioProviders.length === 0) return [];
+
+  const validMovieId = movieImdbId && /^tt\d+/i.test(movieImdbId) ? movieImdbId : null;
+  const validSeriesId = seriesImdbId && /^tt\d+/i.test(seriesImdbId) ? seriesImdbId : null;
+  if (!validMovieId && !validSeriesId) return [];
+
+  const settled = await Promise.all(
+    stremioProviders.map(async (provider): Promise<{ stat: ProviderStat; items: TorrentResult[] } | null> => {
+      const endpoints: string[] = [];
+      if (validMovieId && provider.movieUrlTemplate) {
+        endpoints.push(provider.movieUrlTemplate.replace(/\{\{imdbId\}\}/g, encodeURIComponent(validMovieId)));
+      }
+      if (validSeriesId && provider.seriesUrlTemplate) {
+        endpoints.push(provider.seriesUrlTemplate.replace(/\{\{imdbId\}\}/g, encodeURIComponent(validSeriesId)));
+      }
+      if (endpoints.length === 0) return null;
+
+      const prefix = provider.idPrefix || provider.name.toLowerCase();
+      const start = Date.now();
+      try {
+        const responses = await Promise.all(
+          endpoints.map(async (url) => {
+            try {
+              return await fetchJson<{ streams?: Array<Record<string, unknown>> }>(url, {}, PROVIDER_TIMEOUT_MS);
+            } catch {
+              return { streams: [] };
+            }
+          })
+        );
+
+        const seen = new Set<string>();
+        const items: TorrentResult[] = [];
+        for (const resp of responses) {
+          for (const stream of resp.streams || []) {
+            const hash = asString(stream.infoHash).trim();
+            if (!/^[A-Fa-f0-9]{40}$/.test(hash) || seen.has(hash.toLowerCase())) continue;
+            seen.add(hash.toLowerCase());
+
+            const rawTitle = asString(stream.title);
+            const firstLine = rawTitle.split('\n').map((l) => l.trim()).find(Boolean) || '';
+            const hints = stream.behaviorHints as Record<string, unknown> | undefined;
+            const title = firstLine || asString(hints?.filename).trim();
+            if (!title) continue;
+
+            const seedMatch = rawTitle.match(/👤\s*(\d+)/);
+            const seeds = seedMatch ? parseIntSafe(seedMatch[1]) : 0;
+
+            const sizeMatch = rawTitle.match(/💾\s*([\d.,]+\s*(?:TB|GB|MB|KB|TiB|GiB|MiB|KiB|B))/i);
+            const sizeBytes = sizeMatch ? parseSizeToBytes(sizeMatch[1]) : 0;
+            const size = sizeBytes > 0 ? humanizeSize(sizeBytes) : 'N/A';
+
+            const trackers = [...config.defaultTrackers];
+            if (Array.isArray(stream.sources)) {
+              for (const src of stream.sources) {
+                if (typeof src === 'string' && src.startsWith('tracker:')) {
+                  const tr = src.slice('tracker:'.length).trim();
+                  if (tr && !trackers.includes(tr)) trackers.push(tr);
+                }
+              }
+            }
+
+            items.push({
+              id: `${prefix}-${hash.slice(0, 12).toLowerCase()}`,
+              title,
+              provider: provider.name,
+              size,
+              sizeBytes,
+              seeds,
+              peers: 0,
+              time: '',
+              magnet: buildMagnet(hash, title, trackers),
+            });
+            if (items.length >= 35) break;
+          }
+        }
+
+        return {
+          stat: {
+            name: provider.name,
+            status: items.length > 0 ? 'ok' : 'empty',
+            count: items.length,
+            durationMs: Date.now() - start,
+          },
+          items,
+        };
+      } catch (err) {
+        return {
+          stat: {
+            name: provider.name,
+            status: 'error',
+            count: 0,
+            durationMs: Date.now() - start,
+            error: err instanceof Error ? err.message : 'Unavailable',
+          },
+          items: [],
+        };
+      }
+    })
+  );
+
+  return settled.filter((e): e is { stat: ProviderStat; items: TorrentResult[] } => e !== null);
+}
+
 export async function resolveMagnetLink(descUrl: string, title = ''): Promise<string> {
+  const config = await getActiveProvidersConfig();
+  const allowedHosts = new Set(config.allowedMagnetHosts.map((h) => h.toLowerCase()));
+
   let parsed: URL;
   try {
     parsed = new URL(descUrl);
@@ -558,22 +799,24 @@ export async function resolveMagnetLink(descUrl: string, title = ''): Promise<st
     throw new Error('Unsupported protocol');
   }
 
-  if (!ALLOWED_MAGNET_HOSTS.has(parsed.hostname.toLowerCase())) {
+  if (!allowedHosts.has(parsed.hostname.toLowerCase())) {
     throw new Error(`Host "${parsed.hostname}" is not an allowlisted torrent provider`);
   }
 
   const html = await fetchText(parsed.toString(), 5000);
   const $ = cheerio.load(html);
 
-  const directMagnet = $('a[href^="magnet:?xt=urn:btih:"]').first().attr('href');
+  const directMagnet = $(config.magnetResolver.directMagnetSelector).first().attr('href');
   if (directMagnet) return directMagnet;
 
-  const hashText = $('.infohash-box span').first().text().trim();
-  if (/^[A-Fa-f0-9]{40}$/.test(hashText)) {
-    return buildMagnet(hashText, title || 'MyTorrent');
+  if (config.magnetResolver.infoHashSelector) {
+    const hashText = $(config.magnetResolver.infoHashSelector).first().text().trim();
+    if (/^[A-Fa-f0-9]{40}$/.test(hashText)) {
+      return buildMagnet(hashText, title || 'MyTorrent', config.defaultTrackers);
+    }
   }
 
-  const rawMatch = html.match(/magnet:\?xt=urn:btih:[A-Za-z0-9]{32,40}[^"'\s<>]*/i);
+  const rawMatch = html.match(new RegExp(config.magnetResolver.rawMagnetRegex, 'i'));
   if (rawMatch) return rawMatch[0];
 
   throw new Error('Could not locate magnet link on provider page');

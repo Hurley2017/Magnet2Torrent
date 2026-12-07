@@ -1,0 +1,208 @@
+name: Release Cross-Platform MyTorrent Desktop
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 4.0.0)'
+        required: false
+        default: '4.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Test Core & UI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Fetch native libmpv runtime (macOS)
+        if: runner.os == 'macOS'
+        run: ./desktop/scripts/fetch-libmpv.sh
+      - name: Fetch native libmpv runtime (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: pwsh -File desktop/scripts/fetch-libmpv.ps1
+      - name: Install native libmpv runtime (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libmpv2
+      - name: Run xUnit Test Suite
+        run: dotnet test desktop/MyTorrent.Desktop.sln -c Release
+
+  package-windows:
+    name: Build Windows (win-x64)
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          if (-not $v -or $v -eq "main") { $v = "${{ github.event.inputs.version }}" }
+          if (-not $v) { $v = "4.0.0" }
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+      - name: Fetch Windows libmpv-2.dll
+        shell: pwsh
+        run: pwsh -File desktop/scripts/fetch-libmpv.ps1 -Rid win-x64
+      - name: Publish self-contained win-x64
+        run: |
+          dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:Version=${{ steps.ver.outputs.version }}
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          iscc /DMyAppVersion=${{ steps.ver.outputs.version }} desktop/packaging/windows/MyTorrent.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/MyTorrent-Setup-*-win-x64.exe
+
+  package-macos:
+    name: Build macOS (${{ matrix.rid }})
+    needs: test
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Determine version
+        id: ver
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
+          if [ -z "$V" ]; then V="4.0.0"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Fetch macOS libmpv (${{ matrix.rid }})
+        run: ./desktop/scripts/fetch-libmpv.sh ${{ matrix.rid }}
+      - name: Publish self-contained ${{ matrix.rid }}
+        run: |
+          dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj \
+            -c Release -r ${{ matrix.rid }} --self-contained true \
+            -p:Version=${{ steps.ver.outputs.version }}
+      - name: Assemble .app bundle & .dmg
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          PUB_DIR="desktop/MyTorrent.Desktop/bin/Release/net10.0/${{ matrix.rid }}/publish"
+          APP_DIR="dist/MyTorrent.app"
+          mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" dist
+          cp -R "$PUB_DIR/"* "$APP_DIR/Contents/MacOS/"
+          chmod +x "$APP_DIR/Contents/MacOS/MyTorrent"
+          sed "s/<string>4.0.0<\/string>/<string>${VER}<\/string>/g" desktop/packaging/macos/Info.plist > "$APP_DIR/Contents/Info.plist"
+          cp desktop/MyTorrent.Desktop/Assets/icon.png "$APP_DIR/Contents/Resources/icon.png"
+          hdiutil create -volname "MyTorrent ${VER}" -srcfolder "$APP_DIR" -ov -format UDZO "dist/MyTorrent-${VER}-${{ matrix.rid }}.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.rid }}
+          path: dist/MyTorrent-*-${{ matrix.rid }}.dmg
+
+  package-linux:
+    name: Build Linux (linux-x64)
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Determine version
+        id: ver
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
+          if [ -z "$V" ]; then V="4.0.0"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Stage bundled libmpv.so.2 + dependencies (linux-x64)
+        run: |
+          sudo apt-get update && sudo apt-get install -y libmpv2 patchelf
+          ./desktop/scripts/fetch-libmpv.sh linux-x64
+          test -f desktop/MyTorrent.Desktop/native/linux-x64/libmpv.so.2
+      - name: Publish self-contained linux-x64
+        run: |
+          dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj \
+            -c Release -r linux-x64 --self-contained true \
+            -p:Version=${{ steps.ver.outputs.version }}
+      - name: Create tar.gz & AppDir bundle
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          PUB_DIR="desktop/MyTorrent.Desktop/bin/Release/net10.0/linux-x64/publish"
+          STAGE="dist/MyTorrent-${VER}-linux-x64"
+          mkdir -p "$STAGE" dist
+          cp -R "$PUB_DIR/"* "$STAGE/"
+          cp desktop/packaging/linux/mytorrent.desktop "$STAGE/"
+          cp desktop/MyTorrent.Desktop/Assets/icon.png "$STAGE/mytorrent.png"
+          chmod +x "$STAGE/MyTorrent"
+          tar -czf "dist/MyTorrent-${VER}-linux-x64.tar.gz" -C dist "MyTorrent-${VER}-linux-x64"
+
+          # Build AppImage when appimagetool is available
+          APPDIR="dist/MyTorrent.AppDir"
+          mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
+          cp -R "$PUB_DIR/"* "$APPDIR/usr/bin/"
+          cp desktop/packaging/linux/mytorrent.desktop "$APPDIR/mytorrent.desktop"
+          cp desktop/packaging/linux/mytorrent.desktop "$APPDIR/usr/share/applications/mytorrent.desktop"
+          cp desktop/MyTorrent.Desktop/Assets/icon.png "$APPDIR/mytorrent.png"
+          cp desktop/MyTorrent.Desktop/Assets/icon.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/mytorrent.png"
+          cat <<'EOF' > "$APPDIR/AppRun"
+          #!/usr/bin/env bash
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/MyTorrent" "$@"
+          EOF
+          chmod +x "$APPDIR/AppRun" "$APPDIR/usr/bin/MyTorrent"
+
+          # Pinned appimagetool release (not the mutable `continuous` tag) with SHA-256 verification
+          APPIMAGETOOL_URL="https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage"
+          APPIMAGETOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+          curl -fsSL -o /tmp/appimagetool "$APPIMAGETOOL_URL"
+          echo "${APPIMAGETOOL_SHA256}  /tmp/appimagetool" | sha256sum -c -
+          chmod +x /tmp/appimagetool
+          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run "$APPDIR" "dist/MyTorrent-${VER}-linux-x64.AppImage"
+          test -f "dist/MyTorrent-${VER}-linux-x64.AppImage"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: |
+            dist/MyTorrent-*-linux-x64.tar.gz
+            dist/MyTorrent-*-linux-x64.AppImage
+
+  publish-release:
+    name: Create GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [package-windows, package-macos, package-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+      - name: Add version-less asset aliases (stable releases/latest/download URLs)
+        run: |
+          cd release-artifacts
+          VER="${GITHUB_REF_NAME#v}"
+          for f in MyTorrent-*; do
+            alias="${f/-${VER}-/-}"
+            if [ "$alias" != "$f" ]; then cp "$f" "$alias"; fi
+          done
+          ls -l
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-artifacts/*

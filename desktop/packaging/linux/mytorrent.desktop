@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MyTorrent
+GenericName=BitTorrent Client & Media Streamer
+Comment=Search public BitTorrent indexes, stream media directly, and manage downloads
+Exec=MyTorrent %U
+Icon=mytorrent
+Terminal=false
+Categories=Network;FileTransfer;P2P;AudioVideo;
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;
+StartupNotify=true
+StartupWMClass=MyTorrent

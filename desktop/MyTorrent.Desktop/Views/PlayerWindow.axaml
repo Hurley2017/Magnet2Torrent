@@ -1,0 +1,521 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:MyTorrent.UI.Controls;assembly=MyTorrent.UI"
+        xmlns:conv="clr-namespace:MyTorrent.UI.Converters;assembly=MyTorrent.UI"
+        xmlns:models="clr-namespace:MyTorrent.Models;assembly=MyTorrent.Core"
+        xmlns:player="clr-namespace:MyTorrent.Desktop.Controls"
+        xmlns:vm="clr-namespace:MyTorrent.UI.ViewModels;assembly=MyTorrent.UI"
+        x:Class="MyTorrent.Desktop.Views.PlayerWindow"
+        x:DataType="vm:PlayerViewModel"
+        Title="{Binding Title}"
+        Width="1120"
+        Height="660"
+        MinWidth="760"
+        MinHeight="460"
+        Background="#000000"
+        RequestedThemeVariant="Dark"
+        WindowStartupLocation="CenterScreen"
+        Icon="/Assets/icon.png">
+
+  <!-- Single-window composited player: Video fills 100% of the window at all times (never stretches),
+       and Top HUD, OSD Pill, Playlist Drawer, and Bottom Control Deck float directly over it. -->
+  <Panel x:Name="PlayerRoot" Background="#000000" PointerMoved="PlayerRoot_OnPointerMoved">
+
+    <!-- Layer 0: Full-bleed Zero-Copy GPU libmpv Video Surface (always mounted so GL context stays warm) -->
+    <player:MpvVideoView x:Name="VideoView"
+                         HorizontalAlignment="Stretch"
+                         VerticalAlignment="Stretch" />
+
+    <!-- Layer 1: Clickable Video Hit Surface (Single-click Play/Pause, Double-click Fullscreen) -->
+    <Panel x:Name="VideoHitSurface" Background="#01000000"
+           PointerPressed="VideoHitSurface_OnPointerPressed" />
+
+    <!-- Layer 2: Initial Connecting / Buffering Screen -->
+    <Border IsVisible="{Binding IsBuffering}" Background="#CC000000" IsHitTestVisible="False">
+      <StackPanel HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Spacing="14"
+                  MaxWidth="460">
+        <Border Width="56" Height="56" CornerRadius="14" ClipToBounds="True" HorizontalAlignment="Center">
+          <Image Source="avares://MyTorrent.UI/Assets/icon.png" Width="56" Height="56" Stretch="UniformToFill" />
+        </Border>
+        <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold"
+                   Foreground="#FAFAFA" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <ProgressBar IsIndeterminate="True" Width="260" Height="4" HorizontalAlignment="Center" />
+        <TextBlock Text="{Binding BufferingLabel}" Classes="mono-stat" FontSize="12"
+                   Foreground="#A1A1AA" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <!-- Layer 2.5: Mid-Playback Buffering Loader (non-blocking centered card over video) -->
+    <Border IsVisible="{Binding IsMidPlaybackBuffering}"
+            Background="#D8121216"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="20,14"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsHitTestVisible="False">
+      <StackPanel Spacing="9" HorizontalAlignment="Center" MinWidth="200" MaxWidth="340">
+        <TextBlock Text="{Binding MidPlaybackBufferingText}"
+                   FontSize="13" FontWeight="SemiBold"
+                   Foreground="#FAFAFA" HorizontalAlignment="Center" />
+        <ProgressBar IsIndeterminate="True" Width="180" Height="4" HorizontalAlignment="Center" />
+        <TextBlock Text="{Binding StreamStatsText}" Classes="mono-stat" FontSize="11"
+                   Foreground="#A1A1AA" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </Border>
+
+    <!-- Layer 3: Single Unified Floating OSD Pill (Play / Pause / Seek / Volume / Speed) -->
+    <Border IsVisible="{Binding IsOsdVisible}"
+            Background="#DD141418"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1"
+            CornerRadius="999"
+            Padding="16,7"
+            Margin="0,72,0,0"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            IsHitTestVisible="False">
+      <TextBlock Text="{Binding OsdMessage}" Classes="mono-stat" FontSize="13"
+                 FontWeight="SemiBold" Foreground="#FAFAFA" />
+    </Border>
+
+    <!-- Layer 4: Floating Top HUD Bar -->
+    <Border x:Name="TopHud"
+            VerticalAlignment="Top"
+            IsVisible="{Binding IsHudVisible}"
+            Padding="16,12"
+            PointerEntered="HudBar_OnPointerEntered"
+            PointerExited="HudBar_OnPointerExited">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Color="#CC09090B" Offset="0" />
+          <GradientStop Color="#8809090B" Offset="0.7" />
+          <GradientStop Color="#0009090B" Offset="1" />
+        </LinearGradientBrush>
+      </Border.Background>
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Button Classes="subtle-btn" Height="32" Width="32" Padding="0" Focusable="False"
+                  Command="{Binding RequestCloseCommand}" ToolTip.Tip="Close Player (S)">
+            <controls:LucideIcon Kind="arrow-left" Size="15" Foreground="#FAFAFA" />
+          </Button>
+          <StackPanel Spacing="1" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
+                       Foreground="#FAFAFA" MaxWidth="520" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding StreamStatsText}" Classes="mono-stat" FontSize="11"
+                       Foreground="#D4D4D8" />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="pill-btn" Height="30" Focusable="False"
+                  IsVisible="{Binding IsBrightnessModified}"
+                  Command="{Binding ResetBrightnessCommand}"
+                  ToolTip.Tip="Click to reset brightness to 100% (Shift+R)">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <controls:LucideIcon Kind="sun" Size="13" Foreground="#FCD34D" />
+              <TextBlock Text="{Binding BrightnessBadgeText}" Classes="mono-stat" FontSize="11" Foreground="#FAFAFA" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="accent-btn" Height="32" Padding="12,0" Focusable="False"
+                  IsVisible="{Binding CanSaveToDownloads}"
+                  Command="{Binding SaveToDownloadsCommand}"
+                  ToolTip.Tip="Save this live stream permanently to Downloads without interrupting playback">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <controls:LucideIcon Kind="save" Size="14" Foreground="#FFFFFF" />
+              <TextBlock Text="Save to Downloads" FontSize="12" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="subtle-btn" Height="32" Padding="11,0" Focusable="False"
+                  IsVisible="{Binding HasMultipleEpisodes}"
+                  Command="{Binding TogglePlaylistDrawerCommand}"
+                  ToolTip.Tip="Toggle Playlist / Files">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <controls:LucideIcon Kind="list-video" Size="15" Foreground="#FAFAFA" />
+              <TextBlock Text="Files" FontSize="12" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="subtle-btn" Height="32" Width="32" Padding="0" Focusable="False"
+                  Command="{Binding ToggleShortcutsHelpCommand}"
+                  ToolTip.Tip="Keyboard Shortcuts (H or ?)">
+            <controls:LucideIcon Kind="help-circle" Size="15" Foreground="#FAFAFA" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Layer 5: Floating Slide-Out Playlist / Files Drawer -->
+    <Border HorizontalAlignment="Right"
+            VerticalAlignment="Stretch"
+            Width="350"
+            Margin="0,58,0,98"
+            CornerRadius="12,0,0,12"
+            IsVisible="{Binding IsPlaylistDrawerOpen}"
+            Background="#F2121216"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1,1,0,1"
+            Padding="14"
+            PointerEntered="HudBar_OnPointerEntered"
+            PointerExited="HudBar_OnPointerExited">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="Playlist" FontSize="14.5" FontWeight="SemiBold" Foreground="#FAFAFA" />
+            <TextBlock Text="{Binding PlaylistCountLabel}" Classes="mono-stat" FontSize="11" Foreground="#A1A1AA" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="subtle-btn" Height="28" Width="28" Padding="0" Focusable="False"
+                  Command="{Binding TogglePlaylistDrawerCommand}">
+            <controls:LucideIcon Kind="x" Size="14" Foreground="#FAFAFA" />
+          </Button>
+        </Grid>
+
+        <ListBox Grid.Row="1" Classes="card-feed" ItemsSource="{Binding Playlist}"
+                 Background="Transparent" BorderThickness="0" Padding="0,0,16,0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="models:MediaFileOption">
+              <Button Classes="subtle-btn playlist-item" Focusable="False"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                      Margin="0,0,0,7" Padding="11,9"
+                      ToolTip.Tip="{Binding Name}"
+                      Command="{Binding $parent[Window].((vm:PlayerViewModel)DataContext).SelectEpisodeCommand}"
+                      CommandParameter="{Binding}">
+                <Classes.current>
+                  <MultiBinding Converter="{x:Static conv:IntEqualsMultiConverter.Instance}">
+                    <Binding Path="FileIndex" />
+                    <Binding Path="$parent[Window].((vm:PlayerViewModel)DataContext).CurrentFileIndex" />
+                  </MultiBinding>
+                </Classes.current>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="#FAFAFA" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding ExtensionBadge}" Classes="mono-stat" FontSize="10"
+                                 FontWeight="SemiBold" Foreground="#FB7185" />
+                      <TextBlock Text="·" FontSize="10.5" Foreground="#71717A" />
+                      <TextBlock Text="{Binding SizeFormatted}" Classes="mono-stat" FontSize="11"
+                                 Foreground="#A1A1AA" />
+                    </StackPanel>
+                  </StackPanel>
+                  <controls:LucideIcon Grid.Column="1" Kind="play" Size="12" Foreground="#A1A1AA" VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+
+    <!-- Layer 6: Floating Bottom Control Deck -->
+    <Border x:Name="BottomHud"
+            VerticalAlignment="Bottom"
+            IsVisible="{Binding IsHudVisible}"
+            Padding="18,16,18,14"
+            PointerEntered="HudBar_OnPointerEntered"
+            PointerExited="HudBar_OnPointerExited">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Color="#0009090B" Offset="0" />
+          <GradientStop Color="#B809090B" Offset="0.28" />
+          <GradientStop Color="#EC09090B" Offset="1" />
+        </LinearGradientBrush>
+      </Border.Background>
+
+      <StackPanel Spacing="8">
+        <!-- Floating Hover Time Preview Pill -->
+        <Grid ColumnDefinitions="Auto,*,Auto" IsHitTestVisible="False">
+          <TextBlock Grid.Column="0" Text="{Binding ElapsedText}" Classes="mono-stat" Opacity="0" Margin="0,0,12,0" />
+          <Panel Grid.Column="1" Height="22">
+            <Border x:Name="SeekHoverPill"
+                    IsVisible="{Binding IsSeekHoverVisible}"
+                    HorizontalAlignment="Left" VerticalAlignment="Center"
+                    Background="#EE141418" BorderBrush="#44FFFFFF" BorderThickness="1"
+                    CornerRadius="6" Padding="8,2">
+              <TextBlock Text="{Binding SeekHoverText}" Classes="mono-stat" FontSize="11" FontWeight="SemiBold" Foreground="#FAFAFA" />
+            </Border>
+          </Panel>
+          <TextBlock Grid.Column="2" Text="{Binding DurationText}" Classes="mono-stat" Opacity="0" Margin="12,0,0,0" />
+        </Grid>
+
+        <!-- Custom Click & Drag Seek Track with Buffered-Ahead Fill -->
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <TextBlock Grid.Column="0" Text="{Binding ElapsedText}" Classes="mono-stat"
+                     Foreground="#FAFAFA" VerticalAlignment="Center" Margin="0,0,12,0" />
+
+          <Grid Grid.Column="1" x:Name="SeekTrackHost" Height="22" Background="#01000000"
+                Cursor="Hand" VerticalAlignment="Center"
+                PointerPressed="SeekTrackHost_OnPointerPressed"
+                PointerMoved="SeekTrackHost_OnPointerMoved"
+                PointerExited="SeekTrackHost_OnPointerExited"
+                PointerReleased="SeekTrackHost_OnPointerReleased">
+            <Border Height="5" CornerRadius="2.5" Background="#44FFFFFF" VerticalAlignment="Center" IsHitTestVisible="False" />
+            <!-- Stage 1 (light gray): bytes received of the piece still downloading - not consumable yet -->
+            <Border x:Name="SeekProgressFill" Height="5" CornerRadius="2.5" Background="#AAE4E4E7"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />
+            <!-- Stage 2 (darker gray): pieces fully downloaded and verified - consumable by the player -->
+            <Border x:Name="SeekBufferedFill" Height="5" CornerRadius="2.5" Background="#71717A"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />
+            <Border x:Name="SeekPlayedFill" Height="5" CornerRadius="2.5" Background="#E11D48"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />
+            <Border x:Name="SeekThumb" Width="14" Height="14" CornerRadius="7"
+                    Background="#FFFFFF" BorderBrush="#E11D48" BorderThickness="2"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />
+          </Grid>
+
+          <TextBlock Grid.Column="2" Text="{Binding DurationText}" Classes="mono-stat"
+                     Foreground="#D4D4D8" VerticalAlignment="Center" Margin="12,0,0,0" />
+        </Grid>
+
+        <!-- Transport Controls Row -->
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <!-- Left: Play/Pause, Skip, Episodes, Sleek Volume Pill -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button x:Name="PlayPauseBtn" Classes="accent-btn" Height="34" Width="40" Padding="0" Focusable="False"
+                    Command="{Binding TogglePlayPauseCommand}" ToolTip.Tip="Play / Pause (Space)">
+              <controls:LucideIcon Kind="{Binding PlayPauseIconKind}" Size="16" Foreground="#FFFFFF" />
+            </Button>
+            <Button Classes="subtle-btn" Height="34" Width="34" Padding="0" Focusable="False"
+                    Command="{Binding SeekBack10Command}" ToolTip.Tip="Seek Back 10s (Left)">
+              <controls:LucideIcon Kind="skip-back" Size="15" Foreground="#FAFAFA" />
+            </Button>
+            <Button Classes="subtle-btn" Height="34" Width="34" Padding="0" Focusable="False"
+                    Command="{Binding SeekForward10Command}" ToolTip.Tip="Seek Forward 10s (Right)">
+              <controls:LucideIcon Kind="skip-forward" Size="15" Foreground="#FAFAFA" />
+            </Button>
+            <Button Classes="subtle-btn" Height="34" Padding="10,0" Focusable="False"
+                    IsVisible="{Binding HasMultipleEpisodes}"
+                    Command="{Binding PreviousEpisodeCommand}" ToolTip.Tip="Previous File">
+              <TextBlock Text="Prev" FontSize="11" />
+            </Button>
+            <Button Classes="subtle-btn" Height="34" Padding="10,0" Focusable="False"
+                    IsVisible="{Binding HasMultipleEpisodes}"
+                    Command="{Binding NextEpisodeCommand}" ToolTip.Tip="Next File">
+              <TextBlock Text="Next" FontSize="11" />
+            </Button>
+
+            <!-- Sleek Volume Control Pill -->
+            <Border Background="#CC1B1B21" BorderBrush="#33FFFFFF" BorderThickness="1"
+                    CornerRadius="999" Padding="6,0,12,0" Height="34" Margin="8,0,0,0">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Classes="nav-item" Width="26" Height="26" Padding="0" CornerRadius="13"
+                        HorizontalContentAlignment="Center" Focusable="False"
+                        Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Mute / Unmute (M)">
+                  <controls:LucideIcon Kind="{Binding MuteIconKind}" Size="15" Foreground="#FAFAFA" />
+                </Button>
+
+                <Grid x:Name="VolumeTrackHost" Width="88" Height="20" Background="#01000000"
+                      Cursor="Hand" VerticalAlignment="Center"
+                      PointerPressed="VolumeTrackHost_OnPointerPressed"
+                      PointerMoved="VolumeTrackHost_OnPointerMoved"
+                      PointerReleased="VolumeTrackHost_OnPointerReleased">
+                  <Border Height="4" CornerRadius="2" Background="#44FFFFFF" VerticalAlignment="Center" IsHitTestVisible="False" />
+                  <Border x:Name="VolumeFill" Height="4" CornerRadius="2" Background="#E11D48"
+                          HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />
+                  <Border x:Name="VolumeThumb" Width="12" Height="12" CornerRadius="6"
+                          Background="#FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />
+                </Grid>
+
+                <TextBlock Text="{Binding VolumeLabel}" Classes="mono-stat" FontSize="11"
+                           Foreground="#E4E4E7" MinWidth="36" VerticalAlignment="Center" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- Right: Speed, Audio Track, Subtitle Track, + Sub, Single Fullscreen Button -->
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="pill-btn" Height="32" Focusable="False" Command="{Binding CyclePlaybackRateCommand}"
+                    ToolTip.Tip="Playback Speed ([ / ] / =)">
+              <TextBlock Text="{Binding PlaybackRateBadge}" Classes="mono-stat" FontSize="11" />
+            </Button>
+
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <controls:LucideIcon Kind="audio-lines" Size="14" Foreground="#D4D4D8" VerticalAlignment="Center" />
+              <ComboBox x:Name="AudioTrackBox"
+                        Focusable="False"
+                        MinWidth="112" MaxWidth="156" FontSize="11"
+                        ItemsSource="{Binding AudioTracks}"
+                        SelectedItem="{Binding SelectedAudioTrack, Mode=TwoWay}"
+                        SelectionChanged="AudioTrackBox_OnSelectionChanged">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TrackOption">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <controls:LucideIcon Kind="subtitles" Size="14" Foreground="#D4D4D8" VerticalAlignment="Center" />
+              <ComboBox x:Name="SubtitleBox"
+                        Focusable="False"
+                        MinWidth="112" MaxWidth="156" FontSize="11"
+                        ItemsSource="{Binding SubtitleTracks}"
+                        SelectedItem="{Binding SelectedSubtitleTrack, Mode=TwoWay}"
+                        SelectionChanged="SubtitleBox_OnSelectionChanged">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TrackOption">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+
+            <Button Classes="subtle-btn" Height="32" Padding="9,0" Focusable="False"
+                    Command="{Binding LoadExternalSubtitleCommand}"
+                    ToolTip.Tip="Load external subtitle file (.srt/.ass/.vtt)">
+              <TextBlock Text="+ Sub" FontSize="11" />
+            </Button>
+
+            <!-- Single Fullscreen Button -->
+            <Button Classes="subtle-btn" Height="34" Width="34" Padding="0" Focusable="False"
+                    Command="{Binding ToggleFullscreenCommand}"
+                    ToolTip.Tip="Toggle Fullscreen (F)">
+              <controls:LucideIcon Kind="{Binding FullscreenIconKind}" Size="15" Foreground="#FAFAFA" />
+            </Button>
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- Layer 6.5: Keyboard Shortcuts Help Card -->
+    <Border IsVisible="{Binding IsShortcutsHelpOpen}"
+            Background="#EE141418"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1"
+            CornerRadius="14"
+            Padding="22"
+            Width="430"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            PointerEntered="HudBar_OnPointerEntered"
+            PointerExited="HudBar_OnPointerExited">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="Player Shortcuts" FontSize="16" FontWeight="Bold" Foreground="#FAFAFA" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="subtle-btn" Height="28" Width="28" Padding="0" Focusable="False"
+                  Command="{Binding ToggleShortcutsHelpCommand}">
+            <controls:LucideIcon Kind="x" Size="14" Foreground="#FAFAFA" />
+          </Button>
+        </Grid>
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="7" ColumnSpacing="16">
+          <TextBlock Grid.Row="0" Grid.Column="0" Text="Space" Classes="mono-stat" Foreground="#FB7185" />
+          <TextBlock Grid.Row="0" Grid.Column="1" Text="Play / Pause" FontSize="12" Foreground="#E4E4E7" />
+          <TextBlock Grid.Row="1" Grid.Column="0" Text="← / →  (Shift / Ctrl)" Classes="mono-stat" Foreground="#FB7185" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Text="Seek ±10s (±3s / ±60s)" FontSize="12" Foreground="#E4E4E7" />
+          <TextBlock Grid.Row="2" Grid.Column="0" Text="↑ / ↓  ·  M" Classes="mono-stat" Foreground="#FB7185" />
+          <TextBlock Grid.Row="2" Grid.Column="1" Text="Volume (0–150%) · Mute" FontSize="12" Foreground="#E4E4E7" />
+          <TextBlock Grid.Row="3" Grid.Column="0" Text="Shift + ↑ / ↓ / R" Classes="mono-stat" Foreground="#FB7185" />
+          <TextBlock Grid.Row="3" Grid.Column="1" Text="Brightness · Reset" FontSize="12" Foreground="#E4E4E7" />
+          <TextBlock Grid.Row="4" Grid.Column="0" Text="[ / ] / =" Classes="mono-stat" Foreground="#FB7185" />
+          <TextBlock Grid.Row="4" Grid.Column="1" Text="Speed ±0.25x · Reset" FontSize="12" Foreground="#E4E4E7" />
+          <TextBlock Grid.Row="5" Grid.Column="0" Text="B / V" Classes="mono-stat" Foreground="#FB7185" />
+          <TextBlock Grid.Row="5" Grid.Column="1" Text="Cycle Audio / Subtitles" FontSize="12" Foreground="#E4E4E7" />
+          <TextBlock Grid.Row="6" Grid.Column="0" Text="F / F11 · H / ? · S" Classes="mono-stat" Foreground="#FB7185" />
+          <TextBlock Grid.Row="6" Grid.Column="1" Text="Fullscreen · Help · Close" FontSize="12" Foreground="#E4E4E7" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- Layer 7: In-Player Multi-File Picker Overlay (above HUD while selecting a file to stream) -->
+    <Border IsVisible="{Binding IsFilePickerVisible}"
+            Background="#EE09090B"
+            Padding="32"
+            PointerEntered="HudBar_OnPointerEntered"
+            PointerExited="HudBar_OnPointerExited">
+      <Border MaxWidth="740"
+              MaxHeight="540"
+              HorizontalAlignment="Stretch"
+              VerticalAlignment="Center"
+              Background="#141418"
+              BorderBrush="#2E2E38"
+              BorderThickness="1"
+              CornerRadius="14"
+              Padding="22">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Choose a File to Stream" FontSize="18" FontWeight="Bold" Foreground="#FAFAFA" />
+              <TextBlock Text="{Binding FilePickerTitle}" FontSize="13" Foreground="#D4D4D8" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding FilePickerSubtitle}" Classes="mono-stat" FontSize="11.5" Foreground="#A1A1AA" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="subtle-btn" Height="32" Padding="12,0" VerticalAlignment="Top"
+                    Command="{Binding CancelFilePickerCommand}">
+              <TextBlock Text="Cancel" FontSize="12" />
+            </Button>
+          </Grid>
+
+          <Border Grid.Row="1" IsVisible="{Binding ShowFilePickerSearch}"
+                  Background="#1B1B22" BorderBrush="#2E2E38" BorderThickness="1"
+                  CornerRadius="9" Padding="10,4">
+            <Grid ColumnDefinitions="Auto,*">
+              <controls:LucideIcon Kind="search" Size="14" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="2,0,8,0" />
+              <TextBox Grid.Column="1"
+                       Text="{Binding FilePickerSearchQuery, Mode=TwoWay}"
+                       PlaceholderText="Filter files…"
+                       Background="Transparent" BorderThickness="0" Padding="0,6"
+                       FontSize="13" Foreground="#FAFAFA" />
+            </Grid>
+          </Border>
+
+          <ListBox Grid.Row="2"
+                   Classes="card-feed"
+                   ItemsSource="{Binding FilePickerOptions}"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   Padding="0,0,12,0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="models:MediaFileOption">
+                <Button Classes="subtle-btn"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        Margin="0,0,0,8"
+                        Padding="14,11"
+                        Command="{Binding $parent[Window].((vm:PlayerViewModel)DataContext).SelectFilePickerOptionCommand}"
+                        CommandParameter="{Binding}">
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+                    <Border Grid.Column="0" Width="34" Height="34" CornerRadius="8"
+                            Background="#24E11D48" VerticalAlignment="Center">
+                      <controls:LucideIcon Kind="{Binding KindIcon}" Size="16" Foreground="#FB7185"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold"
+                                 Foreground="#FAFAFA" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding FolderPath}" IsVisible="{Binding HasFolderPath}"
+                                 FontSize="11" Foreground="#A1A1AA" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <Border Grid.Column="2" Background="#27272F" BorderBrush="#3F3F4C" BorderThickness="1"
+                            CornerRadius="6" Padding="7,3" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding ExtensionBadge}" Classes="mono-stat" FontSize="10.5"
+                                 FontWeight="SemiBold" Foreground="#E4E4E7" />
+                    </Border>
+
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding SizeFormatted}" Classes="mono-stat" FontSize="12"
+                                 Foreground="#D4D4D8" VerticalAlignment="Center" />
+                      <controls:LucideIcon Kind="play" Size="14" Foreground="#E11D48" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <TextBlock Grid.Row="3"
+                     Text="You can switch files anytime later using the Files drawer in the player."
+                     FontSize="11.5" Foreground="#A1A1AA" />
+        </Grid>
+      </Border>
+    </Border>
+  </Panel>
+</Window>
