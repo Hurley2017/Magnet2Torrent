@@ -96,6 +96,7 @@ jobs:
         run: |
           VER="${{ steps.ver.outputs.version }}"
           mkdir -p dist
+          mdutil -i off dist >/dev/null 2>&1 || true
           for RID in osx-arm64 osx-x64; do
             ./desktop/scripts/fetch-libmpv.sh "$RID"
             dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj \
@@ -106,11 +107,23 @@ jobs:
             APP_DIR="${DMG_STAGE}/MyTorrent.app"
             rm -rf "$DMG_STAGE"
             mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+            touch "$DMG_STAGE/.metadata_never_index"
             cp -R "$PUB_DIR/"* "$APP_DIR/Contents/MacOS/"
             chmod +x "$APP_DIR/Contents/MacOS/MyTorrent"
             sed -E "s|<string>[0-9]+\.[0-9]+\.[0-9]+</string>|<string>${VER}</string>|g" desktop/packaging/macos/Info.plist > "$APP_DIR/Contents/Info.plist"
             cp desktop/MyTorrent.Desktop/Assets/icon.png "$APP_DIR/Contents/Resources/icon.png"
-            hdiutil create -volname "MyTorrent ${VER}" -srcfolder "$DMG_STAGE" -ov -format UDZO "dist/MyTorrent-${VER}-${RID}.dmg"
+            for attempt in 1 2 3 4 5; do
+              hdiutil info | awk '/\/Volumes\/MyTorrent/{print $1}' | xargs -I{} hdiutil detach {} -force >/dev/null 2>&1 || true
+              if hdiutil create -volname "MyTorrent ${VER} (${RID})" -srcfolder "$DMG_STAGE" -ov -format UDZO "dist/MyTorrent-${VER}-${RID}.dmg"; then
+                break
+              fi
+              if [ "$attempt" -eq 5 ]; then
+                echo "hdiutil create failed after 5 attempts for ${RID}" >&2
+                exit 1
+              fi
+              echo "hdiutil busy for ${RID} (attempt ${attempt}/5); retrying in 5s..."
+              sleep 5
+            done
             rm -rf "$DMG_STAGE"
           done
       - uses: actions/upload-artifact@v4
