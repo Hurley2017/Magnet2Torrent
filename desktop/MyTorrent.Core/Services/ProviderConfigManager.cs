@@ -85,6 +85,12 @@ public sealed class ProviderConfigManager
     {
         var handler = new SocketsHttpHandler
         {
+            // Never follow redirects: a user-supplied HTTPS config URL could otherwise 302 to a
+            // loopback / private-network target and bypass the host allowlist.
+            AllowAutoRedirect = false,
+            // Validate the *resolved* IPs at connect time (defends against DNS names that resolve
+            // to loopback/private addresses, and DNS rebinding between validation and connection).
+            ConnectCallback = ConnectToPublicEndpointAsync,
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
             ConnectTimeout = TimeSpan.FromSeconds(5),
             PooledConnectionLifetime = TimeSpan.FromMinutes(2)
@@ -93,6 +99,40 @@ public sealed class ProviderConfigManager
         client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "MyTorrent-Desktop/1.0");
         client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json");
         return client;
+    }
+
+    private static async ValueTask<Stream> ConnectToPublicEndpointAsync(
+        SocketsHttpConnectionContext context,
+        CancellationToken ct)
+    {
+        var host = context.DnsEndPoint.Host;
+        var port = context.DnsEndPoint.Port;
+
+        IPAddress[] addresses = IPAddress.TryParse(host.Trim('[', ']'), out var literal)
+            ? [literal]
+            : await Dns.GetHostAddressesAsync(host, ct).ConfigureAwait(false);
+
+        var allowed = addresses.Where(a => !IsPrivateOrLoopbackAddress(a)).ToArray();
+        if (allowed.Length == 0)
+            throw new HttpRequestException($"Host '{host}' resolves only to private or loopback addresses and is not permitted.");
+
+        Exception? last = null;
+        foreach (var address in allowed)
+        {
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(address, port), ct).ConfigureAwait(false);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (Exception ex)
+            {
+                socket.Dispose();
+                last = ex;
+            }
+        }
+
+        throw new HttpRequestException($"Unable to connect to '{host}'.", last);
     }
 
     public static string ReadEmbeddedProvidersJson()
@@ -169,6 +209,13 @@ public sealed class ProviderConfigManager
                 req.Headers.TryAddWithoutValidation("Accept", "application/json");
                 using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
                 res.EnsureSuccessStatusCode();
+
+                // Defense in depth for injected clients that follow redirects: the final URL must
+                // still satisfy the same HTTPS / non-private host policy.
+                var finalUri = res.RequestMessage?.RequestUri;
+                if (finalUri != null &&
+                    !IsAllowedRemoteConfigUrl(finalUri.AbsoluteUri, _allowLoopbackForTesting, out var redirectErr))
+                    throw new InvalidOperationException($"Redirect target rejected: {redirectErr}");
 
                 var payload = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 if (payload.Length > 1_048_576) // 1 MB safety cap
@@ -369,24 +416,33 @@ public sealed class ProviderConfigManager
             return true;
 
         if (IPAddress.TryParse(h, out var ip))
+            return IsPrivateOrLoopbackAddress(ip);
+
+        return false;
+    }
+
+    public static bool IsPrivateOrLoopbackAddress(IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (IPAddress.IsLoopback(ip) || IPAddress.Any.Equals(ip) || IPAddress.IPv6Any.Equals(ip)) return true;
+
+        if (ip.AddressFamily == AddressFamily.InterNetwork)
         {
-            if (IPAddress.IsLoopback(ip)) return true;
-            if (ip.AddressFamily == AddressFamily.InterNetwork)
-            {
-                var b = ip.GetAddressBytes();
-                if (b[0] == 10) return true;
-                if (b[0] == 127) return true;
-                if (b[0] == 169 && b[1] == 254) return true;
-                if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;
-                if (b[0] == 192 && b[1] == 168) return true;
-                if (b[0] == 0) return true;
-            }
-            else if (ip.AddressFamily == AddressFamily.InterNetworkV6)
-            {
-                if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast) return true;
-                var b = ip.GetAddressBytes();
-                if ((b[0] & 0xfe) == 0xfc) return true; // fc00::/7 unique local
-            }
+            var b = ip.GetAddressBytes();
+            if (b[0] == 10) return true;
+            if (b[0] == 127) return true;
+            if (b[0] == 0) return true;
+            if (b[0] == 169 && b[1] == 254) return true;
+            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;
+            if (b[0] == 192 && b[1] == 168) return true;
+            if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return true; // 100.64.0.0/10 CGNAT
+            if (b[0] >= 224) return true; // multicast / reserved / broadcast
+        }
+        else if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast) return true;
+            var b = ip.GetAddressBytes();
+            if ((b[0] & 0xfe) == 0xfc) return true; // fc00::/7 unique local
         }
 
         return false;

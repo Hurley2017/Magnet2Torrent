@@ -20,6 +20,10 @@ public sealed class SingleInstanceService : IDisposable
     private CancellationTokenSource? _cts;
     private string _sessionToken = string.Empty;
 
+    private const int MaxTokenLineLength = 128;
+    private const int MaxPayloadLineLength = 32 * 1024; // magnet URIs / file paths
+    private static readonly TimeSpan ClientReadTimeout = TimeSpan.FromSeconds(5);
+
     public bool IsPrimaryInstance { get; private set; }
     public event Action<string>? PayloadReceived;
 
@@ -45,7 +49,7 @@ public sealed class SingleInstanceService : IDisposable
             _ipcListener.Start();
             var port = ((IPEndPoint)_ipcListener.LocalEndpoint).Port;
 
-            File.WriteAllText(_endpointPath, $"{port}:{_sessionToken}");
+            WriteEndpointFile($"{port}:{_sessionToken}");
             _cts = new CancellationTokenSource();
             IsPrimaryInstance = true;
             _ = Task.Run(() => ListenLoopAsync(_cts.Token));
@@ -60,6 +64,56 @@ public sealed class SingleInstanceService : IDisposable
         {
             IsPrimaryInstance = false;
             return false;
+        }
+    }
+
+    private void WriteEndpointFile(string contents)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            File.WriteAllText(_endpointPath, contents);
+            return;
+        }
+
+        // The endpoint file holds the session auth token: create it owner-read/write only (0600)
+        // *before* any secret is written, so other local users can never read it.
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.Create,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+        };
+        using (var fs = new FileStream(_endpointPath, options))
+        using (var writer = new StreamWriter(fs, new UTF8Encoding(false)))
+        {
+            writer.Write(contents);
+        }
+        // UnixCreateMode only applies on creation; enforce on pre-existing (stale) files too.
+        File.SetUnixFileMode(_endpointPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+
+    /// <summary>
+    /// Reads a single line of at most <paramref name="maxLength"/> characters.
+    /// Returns null on EOF with no data; throws <see cref="InvalidDataException"/> if the limit is exceeded.
+    /// </summary>
+    private static async Task<string?> ReadBoundedLineAsync(StreamReader reader, int maxLength, CancellationToken ct)
+    {
+        var sb = new StringBuilder();
+        var buffer = new char[1];
+        while (true)
+        {
+            var read = await reader.ReadAsync(buffer.AsMemory(0, 1), ct).ConfigureAwait(false);
+            if (read == 0)
+                return sb.Length == 0 ? null : sb.ToString();
+
+            var ch = buffer[0];
+            if (ch == '\n')
+                return sb.ToString().TrimEnd('\r');
+
+            if (sb.Length >= maxLength)
+                throw new InvalidDataException("IPC line exceeds maximum length.");
+            sb.Append(ch);
         }
     }
 
@@ -101,15 +155,18 @@ public sealed class SingleInstanceService : IDisposable
                 await using var stream = client.GetStream();
                 using var reader = new StreamReader(stream, Encoding.UTF8);
 
-                var tokenLine = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                readCts.CancelAfter(ClientReadTimeout);
+
+                var tokenLine = await ReadBoundedLineAsync(reader, MaxTokenLineLength, readCts.Token).ConfigureAwait(false);
                 if (!string.Equals(tokenLine?.Trim(), _sessionToken, StringComparison.Ordinal))
                     continue;
 
-                var payload = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+                var payload = await ReadBoundedLineAsync(reader, MaxPayloadLineLength, readCts.Token).ConfigureAwait(false);
                 if (payload != null)
                     PayloadReceived?.Invoke(payload);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 break;
             }
@@ -119,7 +176,7 @@ public sealed class SingleInstanceService : IDisposable
             }
             catch
             {
-                // Ignore malformed client connection
+                // Ignore malformed, oversized or slow client connection (per-client read timeout)
             }
         }
     }

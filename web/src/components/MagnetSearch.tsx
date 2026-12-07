@@ -16,13 +16,13 @@ const DESKTOP_RELEASES_URL =
 // Release workflow publishes version-less aliases of every installer so these
 // `releases/latest/download/` links stay valid across future releases.
 const WINDOWS_SETUP_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-Setup-4.0.0-win-x64.exe';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-Setup-win-x64.exe';
 const MACOS_ARM64_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-4.0.0-osx-arm64.dmg';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-osx-arm64.dmg';
 const MACOS_X64_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-4.0.0-osx-x64.dmg';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-osx-x64.dmg';
 const LINUX_X64_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-4.0.0-linux-x64.AppImage';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-linux-x64.AppImage';
 const CLI_INSTALL_COMMAND =
   'irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex';
 
@@ -1363,7 +1363,7 @@ export function MagnetSearch() {
         <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-5 py-3.5">
           <div>
             <span className="font-mono text-[10px] font-bold tracking-widest text-red-400 uppercase">
-              Desktop v3.1
+              Desktop v4.0
             </span>
             <h1 id="platforms-dialog-title" className="text-lg font-bold text-white">
               MyTorrent Cross-Platform App

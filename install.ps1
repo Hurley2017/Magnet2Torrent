@@ -1,5 +1,5 @@
 # MyTorrent Windows Native App Installer Launcher (PowerShell iex)
-# Downloads and runs the official MyTorrent v3.0.0 Windows Setup (.exe)
+# Downloads and runs the latest official MyTorrent Windows x64 Setup (.exe)
 # Usage: irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex
 
 $ErrorActionPreference = 'Stop'
@@ -10,8 +10,8 @@ try {
     # Ignore if platform defaults already enforce TLS 1.2+
 }
 
-$InstallerUrl = 'https://github.com/Hurley2017/Magnet2Torrent/releases/download/v3.0.0/MyTorrent-Setup-3.0.0.exe'
-$TempSetup = Join-Path ([System.IO.Path]::GetTempPath()) 'MyTorrent-Setup-3.0.0.exe'
+$InstallerUrl = 'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-Setup-win-x64.exe'
+$TempSetup = Join-Path ([System.IO.Path]::GetTempPath()) 'MyTorrent-Setup-win-x64.exe'
 
 Write-Host ''
 Write-Host '  ==================================================================' -ForegroundColor Red
@@ -39,11 +39,11 @@ foreach ($oldDir in @(
     }
 }
 
-Write-Host '[*] Downloading MyTorrent-Setup-3.0.0.exe from GitHub Releases...' -ForegroundColor Cyan
+Write-Host '[*] Downloading MyTorrent-Setup-win-x64.exe from GitHub Releases...' -ForegroundColor Cyan
 Invoke-WebRequest -Uri $InstallerUrl -OutFile $TempSetup -UseBasicParsing
 
 if (-not (Test-Path $TempSetup)) {
-    throw 'Failed to download MyTorrent-Setup-3.0.0.exe.'
+    throw 'Failed to download MyTorrent-Setup-win-x64.exe.'
 }
 
 Write-Host '[*] Launching Windows Setup Wizard...' -ForegroundColor Green

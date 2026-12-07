@@ -17,10 +17,73 @@ const USER_AGENT =
 
 let cachedRemoteConfig: { config: ProvidersConfig; loadedAt: number } | null = null;
 
+/** Mirrors desktop `ProviderConfigManager.IsPrivateOrLoopbackHost`. */
+export function isPrivateOrLoopbackHost(host: string): boolean {
+  const h = host.trim().replace(/^\[|\]$/g, '').toLowerCase();
+  if (!h) return true;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) {
+    return true;
+  }
+
+  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    );
+  }
+
+  if (h.includes(':')) {
+    // IPv6 literal: loopback, unspecified, unique-local, link/site-local, multicast, v4-mapped
+    if (h === '::' || h === '::1') return true;
+    if (/^f[cd][0-9a-f]{2}:/.test(h)) return true; // fc00::/7
+    if (/^fe[89ab][0-9a-f]:/.test(h)) return true; // fe80::/10
+    if (/^fec[0-9a-f]:|^fed[0-9a-f]:|^fee[0-9a-f]:|^fef[0-9a-f]:/.test(h)) return true; // site-local
+    if (/^ff[0-9a-f]{2}:/.test(h)) return true; // multicast
+    const mapped = h.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+    if (mapped) return isPrivateOrLoopbackHost(mapped[1]);
+    if (h.startsWith('::ffff:')) return true; // hex-form v4-mapped: reject conservatively
+  }
+
+  return false;
+}
+
+/** HTTPS-only, non-private/loopback host policy applied to every URL in a remote config. */
+export function isAllowedRemoteUrl(candidate: unknown): boolean {
+  if (typeof candidate !== 'string' || !candidate.trim()) return false;
+  try {
+    const url = new URL(candidate.replace(/\{\{\w+\}\}/g, 'x'));
+    return url.protocol === 'https:' && !url.username && !url.password && !isPrivateOrLoopbackHost(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function areProviderUrlsAllowed(provider: unknown): boolean {
+  if (!provider || typeof provider !== 'object') return false;
+  const p = provider as Partial<ProviderDefinition>;
+  if (typeof p.name !== 'string' || !p.name.trim()) return false;
+  if (!isAllowedRemoteUrl(p.baseUrl)) return false;
+  if (p.urlTemplate !== undefined && !isAllowedRemoteUrl(p.urlTemplate)) return false;
+  if (p.movieUrlTemplate !== undefined && !isAllowedRemoteUrl(p.movieUrlTemplate)) return false;
+  if (p.seriesUrlTemplate !== undefined && !isAllowedRemoteUrl(p.seriesUrlTemplate)) return false;
+  if (p.mirrors !== undefined) {
+    if (!Array.isArray(p.mirrors) || !p.mirrors.every((m) => isAllowedRemoteUrl(m))) return false;
+  }
+  return true;
+}
+
 function isValidProvidersConfig(candidate: unknown): candidate is ProvidersConfig {
   if (!candidate || typeof candidate !== 'object') return false;
   const cfg = candidate as Partial<ProvidersConfig>;
-  return (
+  const shapeOk =
     cfg.schemaVersion === 1 &&
     typeof cfg.version === 'string' &&
     Array.isArray(cfg.defaultTrackers) &&
@@ -29,13 +92,19 @@ function isValidProvidersConfig(candidate: unknown): candidate is ProvidersConfi
     cfg.providers.length > 0 &&
     !!cfg.magnetResolver &&
     typeof cfg.magnetResolver.directMagnetSelector === 'string' &&
-    typeof cfg.magnetResolver.rawMagnetRegex === 'string'
+    typeof cfg.magnetResolver.rawMagnetRegex === 'string';
+  if (!shapeOk) return false;
+
+  // Same HTTPS / non-private host validation as the desktop ProviderConfigManager.
+  const hostsOk = cfg.allowedMagnetHosts!.every(
+    (h) => typeof h === 'string' && h.trim().length > 0 && !isPrivateOrLoopbackHost(h)
   );
+  return hostsOk && cfg.providers!.every(areProviderUrlsAllowed);
 }
 
 export async function getActiveProvidersConfig(): Promise<ProvidersConfig> {
   const remoteUrl = process.env.PROVIDERS_CONFIG_URL?.trim();
-  if (!remoteUrl || !remoteUrl.startsWith('https://')) {
+  if (!remoteUrl || !isAllowedRemoteUrl(remoteUrl)) {
     return BUNDLED_PROVIDERS_CONFIG;
   }
 
@@ -49,6 +118,8 @@ export async function getActiveProvidersConfig(): Promise<ProvidersConfig> {
       headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
       signal: AbortSignal.timeout(2500),
       cache: 'no-store',
+      // Never follow redirects: a 302 could point the config fetch at a private/loopback target.
+      redirect: 'error',
     });
     if (res.ok) {
       const parsed: unknown = await res.json();

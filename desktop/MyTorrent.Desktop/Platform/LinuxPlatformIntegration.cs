@@ -36,12 +36,12 @@ public sealed class LinuxPlatformIntegration : IPlatformIntegration
 
     public void OpenUrl(string url)
     {
-        if (string.IsNullOrWhiteSpace(url)) return;
+        if (!UrlGuard.TryGetSafeHttpUrl(url, out var safeUrl)) return;
         try
         {
             Process.Start(new ProcessStartInfo("xdg-open")
             {
-                ArgumentList = { url },
+                ArgumentList = { safeUrl },
                 UseShellExecute = false
             });
         }

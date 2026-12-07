@@ -118,7 +118,7 @@ jobs:
   package-linux:
     name: Build Linux (linux-x64)
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -131,6 +131,11 @@ jobs:
           if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
           if [ -z "$V" ]; then V="4.0.0"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Stage bundled libmpv.so.2 + dependencies (linux-x64)
+        run: |
+          sudo apt-get update && sudo apt-get install -y libmpv2 patchelf
+          ./desktop/scripts/fetch-libmpv.sh linux-x64
+          test -f desktop/MyTorrent.Desktop/native/linux-x64/libmpv.so.2
       - name: Publish self-contained linux-x64
         run: |
           dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj \
@@ -162,8 +167,15 @@ jobs:
           exec "$HERE/usr/bin/MyTorrent" "$@"
           EOF
           chmod +x "$APPDIR/AppRun" "$APPDIR/usr/bin/MyTorrent"
-          curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage && chmod +x /tmp/appimagetool
-          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run "$APPDIR" "dist/MyTorrent-${VER}-linux-x64.AppImage" || true
+
+          # Pinned appimagetool release (not the mutable `continuous` tag) with SHA-256 verification
+          APPIMAGETOOL_URL="https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage"
+          APPIMAGETOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+          curl -fsSL -o /tmp/appimagetool "$APPIMAGETOOL_URL"
+          echo "${APPIMAGETOOL_SHA256}  /tmp/appimagetool" | sha256sum -c -
+          chmod +x /tmp/appimagetool
+          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run "$APPDIR" "dist/MyTorrent-${VER}-linux-x64.AppImage"
+          test -f "dist/MyTorrent-${VER}-linux-x64.AppImage"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-x64
@@ -181,6 +193,15 @@ jobs:
         with:
           path: release-artifacts
           merge-multiple: true
+      - name: Add version-less asset aliases (stable releases/latest/download URLs)
+        run: |
+          cd release-artifacts
+          VER="${GITHUB_REF_NAME#v}"
+          for f in MyTorrent-*; do
+            alias="${f/-${VER}-/-}"
+            if [ "$alias" != "$f" ]; then cp "$f" "$alias"; fi
+          done
+          ls -l
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true

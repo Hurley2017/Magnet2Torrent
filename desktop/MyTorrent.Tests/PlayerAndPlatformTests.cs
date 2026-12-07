@@ -29,9 +29,10 @@ public class PlayerAndPlatformTests
             var snap = videoView.PollStateAndDrainEvents(out _, out _);
             Assert.Equal(0, snap.TrackCount);
         }
-        catch (DllNotFoundException) when (OperatingSystem.IsLinux())
+        catch (DllNotFoundException)
         {
-            // Headless Linux CI runners without system libmpv2 installed
+            // Native libmpv not present (e.g. fresh checkout before fetch-libmpv.* was run, or a
+            // headless runner without system libmpv2): fall back to verifying player view-model logic.
             var vm = new PlayerViewModel();
             Assert.True(vm.HandleKeyShortcut("Up", shift: true, ctrl: false));
             Assert.Equal(1.10f, vm.Brightness, precision: 2);
@@ -506,5 +507,35 @@ public class PlayerAndPlatformTests
         public void UpdatePlayerStreamStats(StreamStatsSnapshot stats) { }
         public void FocusPlayerWindow() { }
         public Task ClosePlayerWindowAsync() => Task.CompletedTask;
+    }
+
+    [Theory]
+    [InlineData("https://example.com/path?q=1", true)]
+    [InlineData("http://example.com", true)]
+    [InlineData("  https://example.com  ", true)]
+    [InlineData("file:///etc/passwd", false)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("magnet:?xt=urn:btih:abc", false)]
+    [InlineData("calc.exe", false)]
+    [InlineData("C:\\Windows\\System32\\cmd.exe", false)]
+    [InlineData("", false)]
+    public void UrlGuard_AllowsOnlyHttpAndHttps(string url, bool expected)
+    {
+        Assert.Equal(expected, UrlGuard.TryGetSafeHttpUrl(url, out var safe));
+        Assert.Equal(expected, safe.Length > 0);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("10.0.0.5", true)]
+    [InlineData("100.64.0.1", true)]
+    [InlineData("::1", true)]
+    [InlineData("::ffff:127.0.0.1", true)]
+    [InlineData("fd00::1", true)]
+    [InlineData("8.8.8.8", false)]
+    [InlineData("2606:4700:4700::1111", false)]
+    public void ProviderConfigManager_FlagsPrivateAndLoopbackAddresses(string ip, bool expected)
+    {
+        Assert.Equal(expected, ProviderConfigManager.IsPrivateOrLoopbackAddress(System.Net.IPAddress.Parse(ip)));
     }
 }

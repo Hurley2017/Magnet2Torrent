@@ -42,6 +42,29 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "magnetassoc"; Description: "Register magnet: links with MyTorrent"; GroupDescription: "Windows Integration:"
 Name: "torrentassoc"; Description: "Register .torrent files with MyTorrent"; GroupDescription: "Windows Integration:"
 
+[InstallDelete]
+; Legacy pre-rename (Magnet2Torrent) shortcuts and install folders
+Type: files; Name: "{userdesktop}\Magnet2Torrent.lnk"
+Type: files; Name: "{userdesktop}\Magnet2Torrent CLI.lnk"
+Type: files; Name: "{userprograms}\Magnet2Torrent.lnk"
+Type: files; Name: "{userprograms}\Magnet2Torrent\Magnet2Torrent.lnk"
+Type: files; Name: "{userprograms}\Magnet2Torrent\Uninstall Magnet2Torrent.lnk"
+Type: filesandordirs; Name: "{userprograms}\Magnet2Torrent"
+Type: filesandordirs; Name: "{localappdata}\Programs\Magnet2Torrent"
+Type: filesandordirs; Name: "{localappdata}\Magnet2Torrent\app"
+Type: filesandordirs; Name: "{localappdata}\Magnet2Torrent\bin"
+; Upgrading over the v3.x WPF / LibVLC build (same AppId): purge orphaned WPF, LibVLC and
+; runtime binaries from {app}. User data lives outside {app}, so it is never touched.
+Type: filesandordirs; Name: "{app}\*"; Check: IsLegacyWpfInstall
+
+[Code]
+function IsLegacyWpfInstall: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\PresentationFramework.dll')) or
+            FileExists(ExpandConstant('{app}\LibVLCSharp.WPF.dll')) or
+            DirExists(ExpandConstant('{app}\libvlc'));
+end;
+
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\MyTorrent.Desktop\Assets\icon.ico"; DestDir: "{app}\Assets"; Flags: ignoreversion

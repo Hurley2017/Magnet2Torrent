@@ -99,16 +99,18 @@ public sealed class WindowsPlatformIntegration : IPlatformIntegration
         {
             if (File.Exists(fileOrDirectoryPath))
             {
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{fileOrDirectoryPath}\"")
+                Process.Start(new ProcessStartInfo("explorer.exe")
                 {
-                    UseShellExecute = true
+                    ArgumentList = { "/select," + fileOrDirectoryPath },
+                    UseShellExecute = false
                 });
             }
             else if (Directory.Exists(fileOrDirectoryPath))
             {
-                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{fileOrDirectoryPath}\"")
+                Process.Start(new ProcessStartInfo("explorer.exe")
                 {
-                    UseShellExecute = true
+                    ArgumentList = { fileOrDirectoryPath },
+                    UseShellExecute = false
                 });
             }
         }
@@ -117,10 +119,10 @@ public sealed class WindowsPlatformIntegration : IPlatformIntegration
 
     public void OpenUrl(string url)
     {
-        if (string.IsNullOrWhiteSpace(url)) return;
+        if (!UrlGuard.TryGetSafeHttpUrl(url, out var safeUrl)) return;
         try
         {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(safeUrl) { UseShellExecute = true });
         }
         catch { }
     }
