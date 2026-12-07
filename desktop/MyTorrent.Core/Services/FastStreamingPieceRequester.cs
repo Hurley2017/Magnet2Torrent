@@ -26,6 +26,7 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
     private int _fileEndPiece = -1;
     private int _cursorPiece;
     private int _tailProbePiece = -1;
+    private bool _hasConfiguredTarget;
 
     public bool InEndgameMode { get; private set; }
 
@@ -49,10 +50,23 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
             _tempAvailable = new BitField(torrentData.PieceCount);
             _picker.Initialise(torrentData);
 
-            _fileStartPiece = 0;
-            _fileEndPiece = Math.Max(0, torrentData.PieceCount - 1);
-            _cursorPiece = 0;
-            _tailProbePiece = -1;
+            var maxPiece = Math.Max(0, torrentData.PieceCount - 1);
+            if (_hasConfiguredTarget)
+            {
+                // Preserve target file boundaries configured before StartAsync() re-initialises the picker!
+                _fileStartPiece = Math.Clamp(_fileStartPiece, 0, maxPiece);
+                _fileEndPiece = Math.Clamp(_fileEndPiece, _fileStartPiece, maxPiece);
+                _cursorPiece = Math.Clamp(_cursorPiece, _fileStartPiece, _fileEndPiece);
+                if (_tailProbePiece >= 0)
+                    _tailProbePiece = Math.Clamp(_tailProbePiece, _fileStartPiece, _fileEndPiece);
+            }
+            else
+            {
+                _fileStartPiece = 0;
+                _fileEndPiece = maxPiece;
+                _cursorPiece = 0;
+                _tailProbePiece = -1;
+            }
         }
     }
 
@@ -66,6 +80,7 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
             _tailProbePiece = enableTailProbe && _fileEndPiece > _fileStartPiece
                 ? _fileEndPiece
                 : -1;
+            _hasConfiguredTarget = true;
         }
     }
 
@@ -183,14 +198,34 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
         var totalPicked = 0;
         var span = _pickBuffer.AsSpan(0, desiredCount);
 
-        totalPicked += PickRange(peer, filtered, otherPeers, _cursorPiece, _cursorPiece, span, ref desiredCount);
-        if (desiredCount > 0 && peer.CanRequestMorePieces && filtered[_cursorPiece])
+        // Find the first piece at or after _cursorPiece within the target file that this peer
+        // actually has and we still need. This guarantees strictly sequential buffering right
+        // from the playback head instead of falling back to random rarest-first pieces.
+        var focusPiece = _cursorPiece;
+        if (focusPiece < _fileStartPiece || focusPiece > _fileEndPiece)
+            focusPiece = _fileStartPiece;
+
+        if (!filtered[focusPiece])
         {
-            totalPicked += EnqueueDuplicateRequests(peer, filtered, _cursorPiece, maxDuplicates: 3, maxCount: 3, ref desiredCount);
+            var scanEnd = Math.Min(_fileEndPiece, focusPiece + WarmAheadPieces);
+            for (var p = focusPiece + 1; p <= scanEnd; p++)
+            {
+                if (filtered[p])
+                {
+                    focusPiece = p;
+                    break;
+                }
+            }
+        }
+
+        totalPicked += PickRange(peer, filtered, otherPeers, focusPiece, focusPiece, span, ref desiredCount);
+        if (desiredCount > 0 && peer.CanRequestMorePieces && filtered[focusPiece])
+        {
+            totalPicked += EnqueueDuplicateRequests(peer, filtered, focusPiece, maxDuplicates: 3, maxCount: 3, ref desiredCount);
         }
         if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
 
-        if (_tailProbePiece >= _fileStartPiece && _tailProbePiece <= _fileEndPiece)
+        if (_tailProbePiece >= _fileStartPiece && _tailProbePiece <= _fileEndPiece && filtered[_tailProbePiece])
         {
             var tailStart = Math.Max(_fileStartPiece, _tailProbePiece - 1);
             totalPicked += PickRange(peer, filtered, otherPeers, tailStart, _tailProbePiece, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
@@ -201,23 +236,23 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
             if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
         }
 
-        if (_cursorPiece < _fileEndPiece)
+        if (focusPiece < _fileEndPiece)
         {
-            var fastStart = Math.Min(_fileEndPiece, _cursorPiece + 1);
-            var fastEnd = Math.Min(_fileEndPiece, _cursorPiece + FastAheadPieces);
+            var fastStart = Math.Min(_fileEndPiece, focusPiece + 1);
+            var fastEnd = Math.Min(_fileEndPiece, focusPiece + FastAheadPieces);
             totalPicked += PickRange(peer, filtered, otherPeers, fastStart, fastEnd, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
             if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
         }
 
-        if (_cursorPiece + FastAheadPieces < _fileEndPiece)
+        if (focusPiece + FastAheadPieces < _fileEndPiece)
         {
-            var warmStart = Math.Min(_fileEndPiece, _cursorPiece + FastAheadPieces + 1);
-            var warmEnd = Math.Min(_fileEndPiece, _cursorPiece + WarmAheadPieces);
+            var warmStart = Math.Min(_fileEndPiece, focusPiece + FastAheadPieces + 1);
+            var warmEnd = Math.Min(_fileEndPiece, focusPiece + WarmAheadPieces);
             totalPicked += PickRange(peer, filtered, otherPeers, warmStart, warmEnd, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
             if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
         }
 
-        if (!filtered[_cursorPiece])
+        if (!filtered[focusPiece])
         {
             totalPicked += PickRange(peer, filtered, otherPeers, _fileStartPiece, _fileEndPiece, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
             if (desiredCount > 0 && peer.CanRequestMorePieces && _data != null)

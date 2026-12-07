@@ -18,6 +18,7 @@ public partial class PlayerWindow : Window
     private readonly DispatcherTimer _hudHideTimer;
 
     private string? _activeStreamUri;
+    private IReadOnlyList<string> _pendingCompanionSubtitles = Array.Empty<string>();
     private bool _isDraggingSeek;
     private bool _isDraggingVolume;
     private bool _isPointerOverHud;
@@ -155,13 +156,14 @@ public partial class PlayerWindow : Window
         ViewModel.ConfigureCallbacks(onStopRequested, onSelectEpisode, onSaveToDownloads);
         ViewModel.LoadStreamMetadata(handle.Title, handle.IsTemporaryStream, handle.CurrentFile, handle.Playlist);
         _activeStreamUri = handle.StreamUri;
+        _pendingCompanionSubtitles = handle.SubtitleUris;
         _tracksInitialized = false;
         _eofAnnounced = false;
 
         try
         {
             EnsurePlayerInitialized();
-            VideoView.LoadMedia(handle.StreamUri, handle.SubtitleUris);
+            VideoView.LoadMedia(handle.StreamUri);
             ViewModel.IsPlaying = true;
             ViewModel.IsBuffering = false;
             _uiTimer.Start();
@@ -348,6 +350,15 @@ public partial class PlayerWindow : Window
             VideoView.SetBrightness(ViewModel.Brightness);
             VideoView.SetSpeed(ViewModel.PlaybackRate);
             VideoView.SetVolume(ViewModel.Volume, ViewModel.IsMuted);
+            if (_pendingCompanionSubtitles.Count > 0)
+            {
+                foreach (var sub in _pendingCompanionSubtitles)
+                {
+                    if (!string.IsNullOrWhiteSpace(sub))
+                        VideoView.AddExternalSubtitle(sub, select: false);
+                }
+                _pendingCompanionSubtitles = Array.Empty<string>();
+            }
             RefreshTracks(applyPreferredLanguages: true);
             WakeHud();
         }

@@ -1193,11 +1193,14 @@ public sealed class TorrentEngineService : IAsyncDisposable
                     }
 
                     await ApplyStreamPrioritiesAsync(manager, indexedFiles, chosenOption.FileIndex, targetFile, isTemp);
-                    requester.ConfigureTarget(targetFile, enableTailProbe: IsContainerWithTailIndex(targetFile.Path));
+                    var enableTailProbe = IsContainerWithTailIndex(targetFile.Path);
+                    requester.ConfigureTarget(targetFile, enableTailProbe);
                     if (existingId != null)
                         _pausedDownloadIds.Remove(existingId);
                     if (manager.State is TorrentState.Stopped or TorrentState.Paused)
                         await StartAndAnnounceAsync(manager);
+                    // Re-assert target after StartAsync in case MonoTorrent re-initialised the picker
+                    requester.ConfigureTarget(targetFile, enableTailProbe);
                     if (existingId != null)
                         ClearPausedDownloadState(existingId, "Streaming", forceSave: wasExistingPaused);
 
@@ -1206,7 +1209,15 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 }
 
                 var subtitleUris = new List<string>();
-                foreach (var sub in indexedFiles.Where(x => IsSubtitleFile(x.File.Path) && x.File.Length <= 2_000_000).Take(5))
+                var targetStem = Path.GetFileNameWithoutExtension(targetFile.Path);
+                var singleVideoTorrent = mediaOptions.Count <= 1;
+                var candidateSubs = indexedFiles
+                    .Where(x => IsSubtitleFile(x.File.Path) && x.File.Length <= 2_000_000)
+                    .Where(x => singleVideoTorrent ||
+                        x.File.BitField.PercentComplete >= 100.0 ||
+                        Path.GetFileNameWithoutExtension(x.File.Path).StartsWith(targetStem, StringComparison.OrdinalIgnoreCase))
+                    .Take(5);
+                foreach (var sub in candidateSubs)
                 {
                     try
                     {
@@ -1282,7 +1293,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
     }
 
     private static bool IsContainerWithTailIndex(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".m4v" or ".mov" or ".mkv" or ".webm";
+        Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".m4v" or ".mov";
 
     private static bool IsSampleFile(string path)
     {

@@ -444,8 +444,8 @@ public sealed class TorrentMediaHttpServer : IAsyncDisposable
 
         var isTailProbe =
             totalLength > (long)pieceLength * 4 &&
-            start >= Math.Max(0, totalLength - Math.Max((long)pieceLength * 3, 8L * 1024 * 1024)) &&
-            requestLen <= 8L * 1024 * 1024;
+            start >= Math.Max(0, totalLength - Math.Max((long)pieceLength * 2, 4L * 1024 * 1024)) &&
+            requestLen <= 2L * 1024 * 1024;
 
         if (requester != null)
         {

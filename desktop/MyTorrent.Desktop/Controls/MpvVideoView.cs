@@ -114,22 +114,13 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
         }
     }
 
-    public void LoadMedia(string uriOrPath, IEnumerable<string>? companionSubtitles = null)
+    public void LoadMedia(string uriOrPath)
     {
         lock (_sync)
         {
             if (_mpv == IntPtr.Zero) return;
             MpvNative.SetPropertyFlag(_mpv, "pause", false);
             MpvNative.CommandAsync(_mpv, "loadfile", uriOrPath, "replace");
-
-            if (companionSubtitles != null)
-            {
-                foreach (var sub in companionSubtitles)
-                {
-                    if (!string.IsNullOrWhiteSpace(sub))
-                        MpvNative.CommandAsync(_mpv, "sub-add", sub, "auto");
-                }
-            }
         }
 
         Dispatcher.UIThread.Post(() =>

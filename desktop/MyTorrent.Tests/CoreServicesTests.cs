@@ -517,6 +517,32 @@ public class CoreServicesTests
     }
 
     [Fact]
+    public void FastStreamingPieceRequester_PreservesConfiguredTargetAcrossStartAsyncInitialise()
+    {
+        // Multi-episode torrent: Episode 2 starts at piece 200 (pieces 0..199 are Episode 1 / DoNotDownload)
+        var episode2 = new FakeTorrentFile
+        {
+            Path = "Season 1/S01E02.mkv",
+            StartPieceIndex = 200,
+            EndPieceIndex = 399,
+            PieceCount = 200,
+            Length = 200L * 1024 * 1024,
+            OffsetInTorrent = 200L * 1024 * 1024,
+            Priority = MonoTorrent.Priority.Highest
+        };
+        var data = new FakeRequesterData([episode2], pieceCount: 500, pieceLength: 1024 * 1024);
+        var enqueuer = new FakeEnqueuer();
+        var requester = new FastStreamingPieceRequester();
+
+        // StartStreamAsync configures target BEFORE StartAsync() invokes Initialise(...)
+        requester.ConfigureTarget(episode2, enableTailProbe: false);
+        requester.Initialise(data, enqueuer, [new MonoTorrent.BitField(500)]);
+
+        Assert.Equal(200, requester.CursorPiece);
+        Assert.Equal(-1, requester.TailProbePiece);
+    }
+
+    [Fact]
     public async Task TorrentEngineService_BuildEnrichedMagnetUriPreservesTrackersAndComputesSize()
     {
         Assert.Equal(0, TorrentEngineService.ComputeDownloadedBytes(0, 50, false));

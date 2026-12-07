@@ -51,7 +51,7 @@ Unified all torrent search indexes and public BitTorrent trackers into a single 
   - Preserved zero-interruption live stream-to-download migration (`BeginMigration` / `CompleteMigration`).
   - Added contiguous buffered-ahead fraction reporting (`GetBufferedEndFraction`) for the player seek bar.
 - **Faster Startup & Multi-File Streaming (`TorrentEngineService.cs`, `FastStreamingPieceRequester.cs`)**:
-  - Added `.mkv` and `.webm` to `IsContainerWithTailIndex` (alongside `.mp4`, `.m4v`, `.mov`) and widened tail-probe detection to `8 MB` so MKV Cues / MP4 `moov` tail probes race concurrently with piece 0 instead of stalling playback until 3–4% is downloaded.
+  - Fixed `FastStreamingPieceRequester.Initialise()` wiping out `ConfigureTarget()` when `StartAsync()` re-initialised the picker (which had caused multi-file streams to fall back to random piece picking until 3–4% downloaded), added sequential forward cursor advancement (`focusPiece`) past already-downloaded pieces, kept tail-index probing strictly for `.mp4`/`.m4v`/`.mov` (avoiding MKV startup slowdown), and deferred companion subtitle attachment until `FileLoaded`.
   - Added natural alphanumeric sorting (`NaturalPathComparer`) with sample-file demotion so multi-file packs list in human order (`S01E01`, `S01E02`, …, `S01E10`) instead of by file size.
   - Added `.torrent` file download and streaming support alongside `magnet:?` links.
   - Added live `AggregateDownloadStats`, `EtaText` formatting, and runtime engine limits (`ApplyRuntimeSettingsAsync`: max download/upload speed, max connections).
@@ -103,7 +103,7 @@ Replaced LibVLC with **`libmpv`** rendered directly into Avalonia's OpenGL frame
 3. **Repeat search hiding results & jumbling rank numbers**: Clearing `AvailableProviderFilters` reset two-way bound `SelectedProviderFilter` to `null`, while cached callbacks and recycled `ListBoxItem`s produced stale/duplicate rows; fixed with pinned `"All"`, `bypassCache: true` on user searches, generation/finalized guards, deduplication, and `INotifyPropertyChanged` on `TorrentResult`.
 4. **White-flash button hover & sidebar sub-millisecond hover flash**: Removed conflicting `<FluentTheme />`, implemented self-contained smooth button templates in `AppTheme.axaml`, and matched transparent idle nav brushes (`#001B1B21`) to the dark surface.
 5. **Downloads Delete button & toast visibility**: Replaced non-rendering overlay hosts with self-contained themed Confirm Dialog and global Floating Toast Stack inside `MainShellView`.
-6. **Multi-file streaming startup pause (1–2% → 3–4% stall)**: Added `.mkv`/`.webm` tail-index pre-fetching, widened HTTP tail-probe window to `8 MB`, and configured `libmpv` `cache-pause-initial=no` + `demuxer-mkv-probe-start-time=no`.
+6. **Multi-file streaming startup stall (1–2% → 3–4% delay)**: `StartAsync()` re-invoked `FastStreamingPieceRequester.Initialise()`, resetting `_cursorPiece` back to `0` after `ConfigureTarget()` — causing non-piece-0 files in multi-file torrents to fall back to random rarest-first picking until `StartPieceIndex` arrived by luck; fixed by preserving configured target boundaries across `Initialise()`, re-asserting `ConfigureTarget` post-start, advancing `focusPiece` sequentially past completed pieces, and deferring companion subtitle `sub-add` until `FileLoaded`.
 7. **Player seek bar, duplicate fullscreen/OSD, and separate overlay window**: Replaced `Slider` with custom click/drag tracks, removed duplicate fullscreen button and duplicate OSD chip, and eliminated the separate overlay window via single-window GPU `libmpv`.
 8. **Search filter clipping, ListBox scrollbar overlap, and collapsed sidebar alignment**: Fixed filter bar spacing, added right scrollbar padding + `HorizontalScrollBarVisibility="Disabled"` across Search results and Player Playlist drawer, right-aligned the Downloads count badge, renamed Download Play to **Stream Now** with icon-only Pause/Resume, and centered all collapsed sidebar icons.
 9. **NuGet security & Avalonia 12 upgrade**: Upgraded to `Avalonia 12.2.1`, `ShadUI 0.2.4`, `AngleSharp 1.11.1`, eliminating `NU1902`/`NU1903` advisories and obsolete API warnings (`0 warnings, 0 errors`).
@@ -116,7 +116,7 @@ Replaced LibVLC with **`libmpv`** rendered directly into Avalonia's OpenGL frame
 | Check | Command | Result |
 | :--- | :--- | :--- |
 | Release Solution Build | `dotnet build desktop/MyTorrent.Desktop.sln -c Release` | **0 warnings, 0 errors** |
-| xUnit Test Suite | `dotnet test desktop/MyTorrent.Desktop.sln -c Release` | **34 / 34 passed** |
+| xUnit Test Suite | `dotnet test desktop/MyTorrent.Desktop.sln -c Release` | **35 / 35 passed** |
 | Self-Contained Publishes | `dotnet publish -c Release -r {osx-arm64,win-x64,linux-x64} --self-contained true` | **All 3 succeeded** |
 | Next.js Web Build | `cd web && npm run build` | **Succeeded** |
 | Legacy `windows/` Integrity | `git status --short -- windows/` | **Untouched** |
