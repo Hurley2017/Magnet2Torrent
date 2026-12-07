@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:MyTorrent.UI.Controls"
+             xmlns:vm="clr-namespace:MyTorrent.UI.ViewModels"
+             x:Class="MyTorrent.UI.Views.ConsentView"
+             x:DataType="vm:MainShellViewModel">
+  <Grid Background="{DynamicResource AppBgBrush}">
+    <Border Classes="card-surface"
+            MaxWidth="560"
+            Padding="32"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center">
+      <StackPanel Spacing="18">
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Border Width="44" Height="44" CornerRadius="10" ClipToBounds="True">
+            <Image Source="avares://MyTorrent.UI/Assets/icon.png" Width="44" Height="44" Stretch="UniformToFill" />
+          </Border>
+          <StackPanel VerticalAlignment="Center" Spacing="2">
+            <TextBlock Text="Welcome to MyTorrent"
+                       FontSize="22" FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Cross-Platform BitTorrent Client &amp; Media Streamer"
+                       FontSize="13"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" />
+
+        <StackPanel Spacing="10">
+          <TextBlock Text="Legal Notice &amp; Responsible Use"
+                     FontSize="14" FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+          <TextBlock TextWrapping="Wrap" LineHeight="21" FontSize="13"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     Text="MyTorrent is an open-source, neutral BitTorrent client and public metadata search aggregator. It does not host, store, or distribute any copyrighted files or tracker content." />
+          <TextBlock TextWrapping="Wrap" LineHeight="21" FontSize="13"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     Text="You are solely responsible for ensuring that any torrents you search, stream, or download comply with applicable copyright laws and local regulations. You can review or revoke this consent anytime in Settings." />
+        </StackPanel>
+
+        <Button Classes="accent-btn"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                Padding="16,11"
+                Command="{Binding AcceptTermsCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <controls:LucideIcon Kind="check" Size="16" Foreground="#FFFFFF" />
+            <TextBlock Text="I Understand &amp; Agree — Continue to MyTorrent" FontWeight="SemiBold" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

@@ -11,10 +11,16 @@ import {
 import { AdvisoryBanner } from './AdvisoryBanner';
 
 const TERMS_STORAGE_KEY = 'mytorrent_terms_accepted_v1';
+const DESKTOP_RELEASES_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest';
 const WINDOWS_SETUP_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/download/v3.0.0/MyTorrent-Setup-3.0.0.exe';
-const WINDOWS_RELEASE_URL =
-  'https://github.com/Hurley2017/Magnet2Torrent/releases/tag/v3.0.0';
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-Setup-3.1.0-win-x64.exe';
+const MACOS_ARM64_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-3.1.0-osx-arm64.dmg';
+const MACOS_X64_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-3.1.0-osx-x64.dmg';
+const LINUX_X64_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-3.1.0-linux-x64.AppImage';
 const CLI_INSTALL_COMMAND =
   'irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex';
 
@@ -629,7 +635,7 @@ export function MagnetSearch() {
               {PROVIDERS.length} SOURCES INDEXED
             </span>
             <a
-              href={WINDOWS_SETUP_URL}
+              href={DESKTOP_RELEASES_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="rounded-md bg-gradient-to-b from-red-600 to-red-700 px-3.5 py-2 font-mono text-xs font-bold tracking-wide text-white uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] transition hover:from-red-500 hover:to-red-600 focus-visible:outline-2 focus-visible:outline-red-500"
@@ -647,32 +653,64 @@ export function MagnetSearch() {
           </div>
         </header>
 
-        {/* Windows Native App Promo Bar with Info Button */}
+        {/* Cross-Platform Desktop App Promo Bar */}
         <aside
-          aria-label="MyTorrent Windows Desktop Client Info"
+          aria-label="MyTorrent Cross-Platform Desktop Client Downloads"
           className="mb-6 border border-zinc-800 bg-[#0d0d11]"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 text-xs">
               <span className="shrink-0 bg-red-700 px-2 py-0.5 font-mono text-[10px] font-bold tracking-widest text-white uppercase">
-                WINDOWS v3.0
+                DESKTOP v3.1
               </span>
               <span className="text-zinc-200">
-                Get the native <strong className="font-semibold text-white">MyTorrent</strong> app with{' '}
-                <strong className="font-semibold text-white">Dedicated Stream Player</strong> &amp;{' '}
-                <strong className="font-semibold text-white">Torrent Downloader</strong>.
+                Native <strong className="font-semibold text-white">MyTorrent</strong> desktop app for{' '}
+                <strong className="font-semibold text-white">Windows, macOS &amp; Linux</strong> with{' '}
+                <strong className="font-semibold text-white">Built-In Stream Player</strong> &amp; OTA provider updates.
               </span>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <a
+                href={WINDOWS_SETUP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] font-semibold text-zinc-100 transition hover:border-red-500 hover:text-white"
+              >
+                Windows
+              </a>
+              <a
+                href={MACOS_ARM64_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] font-semibold text-zinc-100 transition hover:border-red-500 hover:text-white"
+              >
+                macOS (Apple Silicon)
+              </a>
+              <a
+                href={MACOS_X64_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] font-semibold text-zinc-100 transition hover:border-red-500 hover:text-white"
+              >
+                macOS (Intel)
+              </a>
+              <a
+                href={LINUX_X64_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] font-semibold text-zinc-100 transition hover:border-red-500 hover:text-white"
+              >
+                Linux
+              </a>
               <button
                 type="button"
                 onClick={() => setCliAdOpen((open) => !open)}
                 aria-expanded={cliAdOpen}
                 aria-controls="cli-promo-panel"
-                aria-label="MyTorrent Windows native app features and installer options"
-                title="Windows App Info"
-                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-red-500 ${
+                aria-label="MyTorrent cross-platform desktop app features and installer options"
+                title="Desktop App Info"
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-red-500 ${
                   cliAdOpen
                     ? 'border-red-500 bg-red-700 text-white shadow-[0_0_12px_rgba(220,38,38,0.45)]'
                     : 'border-zinc-600 bg-zinc-900 text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-red-500 hover:bg-red-700 hover:text-white'
@@ -689,16 +727,16 @@ export function MagnetSearch() {
               className="space-y-3 border-t border-zinc-800 bg-[#121216] px-4 py-3.5 text-xs text-zinc-300"
             >
               <p className="leading-relaxed">
-                <strong className="text-white">All-in-One Windows Native App (No External Player Needed):</strong>{' '}
-                Search all 9 sources, stream video directly inside its built-in player (skip, sound,
-                brightness, audio track &amp; subtitle switching), or download torrents to your chosen
-                folder using magnet links.
+                <strong className="text-white">All-in-One Cross-Platform Desktop App (Windows · macOS · Linux):</strong>{' '}
+                Search all 9 public sources progressively, stream video directly inside the dedicated LibVLC player
+                (keyboard shortcuts, buffered seek bar, audio/subtitle switching, live Save to Downloads), or manage
+                downloads via magnet links and .torrent files.
               </p>
 
               <div className="flex flex-col gap-2 border border-zinc-800 bg-zinc-950 p-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <div className="font-mono text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
-                    Or Install via Windows PowerShell (iex)
+                    Or Install on Windows via PowerShell (iex)
                   </div>
                   <code className="mt-1 block overflow-x-auto font-mono text-[11px] text-white whitespace-nowrap">
                     {CLI_INSTALL_COMMAND}
@@ -715,15 +753,15 @@ export function MagnetSearch() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-zinc-400">
                 <span>
-                  Windows 10/11 64-bit Installer · Self-contained (zero extra dependencies)
+                  Windows (.exe) · macOS Apple Silicon &amp; Intel (.dmg) · Linux (.AppImage / .tar.gz)
                 </span>
                 <a
-                  href={WINDOWS_RELEASE_URL}
+                  href={DESKTOP_RELEASES_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-red-400 underline underline-offset-4 hover:text-red-300"
                 >
-                  Release Notes (v3.0.0)
+                  All GitHub Releases
                 </a>
               </div>
             </div>

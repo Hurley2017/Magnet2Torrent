@@ -1,0 +1,185 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:MyTorrent.UI.Controls"
+             xmlns:vm="clr-namespace:MyTorrent.UI.ViewModels"
+             x:Class="MyTorrent.UI.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Grid Margin="24,14,24,32">
+      <StackPanel MaxWidth="820" HorizontalAlignment="Stretch" Spacing="16">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="3">
+            <TextBlock Text="Settings" FontSize="22" FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Configure downloads, BitTorrent limits, playback, appearance, and OTA provider updates."
+                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="accent-btn" Height="36" Padding="16,0" VerticalAlignment="Center"
+                  Command="{Binding SaveSettingsCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <controls:LucideIcon Kind="save" Size="15" Foreground="#FFFFFF" />
+              <TextBlock Text="Save Changes" FontSize="13" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <!-- Storage & Downloads -->
+        <Border Classes="card-surface" Padding="20">
+          <StackPanel Spacing="14">
+            <TextBlock Text="Downloads &amp; Transfer Limits" FontSize="14" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+
+            <StackPanel Spacing="6">
+              <TextBlock Text="Download Folder" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <Grid ColumnDefinitions="*,Auto,Auto">
+                <TextBox Grid.Column="0" Text="{Binding DownloadDirectory, Mode=TwoWay}"
+                         Height="36" VerticalContentAlignment="Center"
+                         PlaceholderText="Default download folder" Margin="0,0,8,0" />
+                <Button Grid.Column="1" Classes="subtle-btn" Height="36" MinWidth="92" Padding="14,0" Margin="0,0,8,0"
+                        Command="{Binding PickDownloadFolderCommand}">
+                  <TextBlock Text="Browse…" FontSize="12" />
+                </Button>
+                <Button Grid.Column="2" Classes="subtle-btn" Height="36" Width="38" Padding="0"
+                        Command="{Binding OpenDownloadFolderCommand}" ToolTip.Tip="Open download folder">
+                  <controls:LucideIcon Kind="folder-open" Size="15" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </Button>
+              </Grid>
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="14">
+              <StackPanel Grid.Column="0" Spacing="6">
+                <TextBlock Text="Max Download (KB/s, 0 = ∞)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <NumericUpDown Value="{Binding MaxDownloadRateKBps, Mode=TwoWay}" Height="36" Minimum="0" Maximum="500000" Increment="256" FormatString="0" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Text="Max Upload (KB/s, 0 = ∞)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <NumericUpDown Value="{Binding MaxUploadRateKBps, Mode=TwoWay}" Height="36" Minimum="0" Maximum="500000" Increment="128" FormatString="0" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="6">
+                <TextBlock Text="Max Connections" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <NumericUpDown Value="{Binding MaxConnections, Mode=TwoWay}" Height="36" Minimum="50" Maximum="2000" Increment="50" FormatString="0" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Appearance & Behavior -->
+        <Border Classes="card-surface" Padding="20">
+          <StackPanel Spacing="14">
+            <TextBlock Text="Appearance &amp; Desktop Behavior" FontSize="14" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+              <StackPanel Grid.Column="0" Spacing="6">
+                <TextBlock Text="Theme Mode" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <ComboBox ItemsSource="{Binding ThemeModes}" SelectedItem="{Binding ThemeMode, Mode=TwoWay}"
+                          Height="36" HorizontalAlignment="Stretch" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Text="Close Main Window Behavior" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <ComboBox ItemsSource="{Binding CloseBehaviors}" SelectedItem="{Binding CloseToTrayBehavior, Mode=TwoWay}"
+                          Height="36" HorizontalAlignment="Stretch" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Video Player Preferences -->
+        <Border Classes="card-surface" Padding="20">
+          <StackPanel Spacing="14">
+            <TextBlock Text="Built-In Video Player" FontSize="14" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="16">
+              <StackPanel Grid.Column="0" Spacing="6">
+                <TextBlock Text="Preferred Audio Language" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <ComboBox ItemsSource="{Binding LanguagePresets}" SelectedItem="{Binding PreferredAudioLang, Mode=TwoWay}"
+                          Height="36" HorizontalAlignment="Stretch" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Text="Preferred Subtitle Language" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <ComboBox ItemsSource="{Binding LanguagePresets}" SelectedItem="{Binding PreferredSubtitleLang, Mode=TwoWay}"
+                          Height="36" HorizontalAlignment="Stretch" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Top">
+                <TextBlock Text="Hardware Video Decoding" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <CheckBox IsChecked="{Binding HardwareDecoding, Mode=TwoWay}"
+                          Height="36" VerticalAlignment="Center"
+                          Content="Enable GPU decoding"
+                          Foreground="{DynamicResource TextPrimaryBrush}" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Shared Provider Config OTA Updates -->
+        <Border Classes="card-surface" Padding="20">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="3">
+                <TextBlock Text="Provider Config Updates (OTA)" FontSize="14" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="Declarative providers.json updates let MyTorrent fix broken torrent mirrors without reinstalling the app."
+                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Border Background="{DynamicResource SurfaceElevatedBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1" CornerRadius="6" Padding="8,3">
+                  <TextBlock Text="{Binding ActiveProviderVersion}" Classes="mono-stat" FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                </Border>
+                <Border Background="{DynamicResource SuccessSoftBrush}"
+                        BorderBrush="{DynamicResource SuccessBorderBrush}"
+                        BorderThickness="1" CornerRadius="6" Padding="8,3">
+                  <TextBlock Text="{Binding ActiveProviderSourceLabel}" FontSize="11" FontWeight="SemiBold"
+                             Foreground="{DynamicResource SuccessTextBrush}" />
+                </Border>
+              </StackPanel>
+            </Grid>
+
+            <StackPanel Spacing="6">
+              <TextBlock Text="Remote providers.json URL (HTTPS only)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Text="{Binding ProviderConfigUrl, Mode=TwoWay}"
+                       Height="36" VerticalContentAlignment="Center"
+                       PlaceholderText="https://magnet2torrent-iota.vercel.app/providers.json" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <TextBlock Grid.Column="0" Text="{Binding ProviderStatusMessage}" FontSize="12"
+                         Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
+              <Button Grid.Column="1" Classes="subtle-btn" Height="34" Padding="13,0" Margin="0,0,8,0"
+                      IsEnabled="{Binding !IsCheckingProviders}"
+                      Command="{Binding CheckProviderUpdatesCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <controls:LucideIcon Kind="refresh-cw" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="Check for Updates" FontSize="12" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="2" Classes="subtle-btn" Height="34" Padding="13,0"
+                      IsEnabled="{Binding IsUsingDownloadedConfig}"
+                      Command="{Binding ResetProvidersToBuiltInCommand}">
+                <TextBlock Text="Reset to Built-In" FontSize="12" />
+              </Button>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Legal & Consent -->
+        <Border Classes="card-surface" Padding="20">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="4" Margin="0,0,16,0">
+              <TextBlock Text="Legal Disclaimer &amp; Consent" FontSize="14" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                         Text="MyTorrent is an open-source P2P client and metadata search aggregator. You accepted the terms of responsible use." />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="subtle-btn" Height="34" Padding="14,0" VerticalAlignment="Center"
+                    Command="{Binding RevokeConsentCommand}">
+              <TextBlock Text="Revoke Consent" FontSize="12" Foreground="#F87171" />
+            </Button>
+          </Grid>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

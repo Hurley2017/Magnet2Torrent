@@ -1,0 +1,200 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:MyTorrent.UI.Controls"
+             xmlns:models="clr-namespace:MyTorrent.Models;assembly=MyTorrent.Core"
+             xmlns:vm="clr-namespace:MyTorrent.UI.ViewModels"
+             x:Class="MyTorrent.UI.Views.DownloadsView"
+             x:DataType="vm:DownloadsViewModel"
+             DragDrop.AllowDrop="True">
+
+  <Grid RowDefinitions="Auto,Auto,*" Margin="24,14,24,18">
+    <!-- Top Aggregate Transfer Bar -->
+    <Border Grid.Row="0" Classes="card-surface" Padding="18,14" Margin="0,0,0,12">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Text="Downloads" FontSize="18" FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding AggregateSummary}" FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+            <TextBlock Text="{Binding DownloadSpeedText}" Classes="mono-stat"
+                       Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding UploadSpeedText}" Classes="mono-stat"
+                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+            <Button Classes="pill-btn" Padding="10,4" Command="{Binding OpenDownloadFolderCommand}"
+                    ToolTip.Tip="Open download destination folder">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <controls:LucideIcon Kind="folder-open" Size="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="{Binding DownloadDirectory}" FontSize="11" MaxWidth="320" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="subtle-btn" Height="34" Padding="12,0" Command="{Binding PauseAllCommand}" ToolTip.Tip="Pause all active downloads">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <controls:LucideIcon Kind="pause" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Text="Pause All" FontSize="12" />
+            </StackPanel>
+          </Button>
+          <Button Classes="subtle-btn" Height="34" Padding="12,0" Command="{Binding ResumeAllCommand}" ToolTip.Tip="Resume all paused downloads">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <controls:LucideIcon Kind="play" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Text="Resume All" FontSize="12" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Paste / Drop Bar -->
+    <Border Grid.Row="1"
+            Height="44"
+            Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource BorderStrongBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            Padding="12,4,6,4"
+            Margin="0,0,0,14">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+        <controls:LucideIcon Grid.Column="0" Kind="magnet" Size="16"
+                             Foreground="{DynamicResource TextMutedBrush}"
+                             Margin="0,0,8,0" VerticalAlignment="Center" />
+        <TextBox Grid.Column="1"
+                 x:Name="MagnetPasteBox"
+                 Classes="search-input"
+                 Text="{Binding PasteInput, Mode=TwoWay}"
+                 PlaceholderText="Paste magnet:? URI or drag &amp; drop a .torrent file anywhere here…"
+                 VerticalAlignment="Center"
+                 FontSize="13"
+                 KeyDown="MagnetPasteBox_OnKeyDown" />
+        <Button Grid.Column="2" Classes="accent-btn" Height="32" Margin="8,0,6,0" Padding="14,0"
+                Command="{Binding AddFromInputCommand}">
+          <TextBlock Text="Add" FontSize="12" FontWeight="SemiBold" />
+        </Button>
+        <Button Grid.Column="3" Classes="subtle-btn" Height="32" Padding="11,0"
+                Command="{Binding OpenTorrentFileCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <controls:LucideIcon Kind="file-plus" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Browse .torrent" FontSize="12" />
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Empty State -->
+    <Border Grid.Row="2" Classes="card-surface" Padding="40"
+            IsVisible="{Binding ShowEmptyState}"
+            HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="420">
+      <StackPanel Spacing="10" HorizontalAlignment="Center">
+        <controls:LucideIcon Kind="download" Size="32" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="No Downloads Yet" FontSize="16" FontWeight="SemiBold"
+                   Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="Search for torrents, paste a magnet:? link above, or drop a .torrent file here."
+                   FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+      </StackPanel>
+    </Border>
+
+    <!-- Active Transfers List (Full-Width Cards with right gutter for scrollbar) -->
+    <ListBox Grid.Row="2"
+             ItemsSource="{Binding Downloads}"
+             IsVisible="{Binding HasDownloads}"
+             Background="Transparent"
+             BorderThickness="0"
+             Padding="0,2,14,6"
+             ClipToBounds="True"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.Styles>
+        <Style Selector="ListBoxItem">
+          <Setter Property="Padding" Value="0" />
+          <Setter Property="Margin" Value="0,0,0,10" />
+          <Setter Property="Background" Value="Transparent" />
+          <Setter Property="HorizontalAlignment" Value="Stretch" />
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+          <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+          <Setter Property="Background" Value="Transparent" />
+        </Style>
+      </ListBox.Styles>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="models:DownloadItemViewModel">
+          <Border Classes="result-card" Padding="16,14" HorizontalAlignment="Stretch">
+            <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto">
+              <!-- Title & State -->
+              <Grid Grid.Row="0" Grid.Column="0" ColumnDefinitions="*,Auto" Margin="0,0,16,8">
+                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <Border Grid.Column="1" Background="{DynamicResource SurfaceElevatedBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1" CornerRadius="6" Padding="8,2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding StateText}" FontSize="11"
+                             Foreground="{DynamicResource TextSecondaryBrush}" />
+                </Border>
+              </Grid>
+
+              <!-- Action Buttons: Stream Now (only when playable), Icon Pause/Resume, Reveal, Delete -->
+              <StackPanel Grid.Row="0" Grid.RowSpan="3" Grid.Column="1"
+                          Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Classes="accent-btn" Height="34" Padding="13,0"
+                        IsVisible="{Binding CanPlay}"
+                        Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).PlayDownloadCommand}"
+                        CommandParameter="{Binding}"
+                        ToolTip.Tip="Stream directly in built-in video player">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <controls:LucideIcon Kind="play" Size="13" Foreground="#FFFFFF" />
+                    <TextBlock Text="Stream Now" FontSize="12" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="subtle-btn" Height="34" Width="36" Padding="0"
+                        Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).TogglePauseCommand}"
+                        CommandParameter="{Binding}"
+                        ToolTip.Tip="{Binding TogglePauseText}">
+                  <controls:LucideIcon Kind="{Binding TogglePauseIconKind}" Size="15" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </Button>
+                <Button Classes="subtle-btn" Height="34" Width="36" Padding="0"
+                        Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).RevealDownloadCommand}"
+                        CommandParameter="{Binding}"
+                        ToolTip.Tip="Reveal in Finder / Explorer">
+                  <controls:LucideIcon Kind="folder-open" Size="15" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </Button>
+                <Button Classes="subtle-btn" Height="34" Width="36" Padding="0"
+                        Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).RemoveDownloadCommand}"
+                        CommandParameter="{Binding}"
+                        ToolTip.Tip="Remove download">
+                  <controls:LucideIcon Kind="trash-2" Size="15" Foreground="#F87171" />
+                </Button>
+              </StackPanel>
+
+              <!-- Progress Bar -->
+              <Grid Grid.Row="1" Grid.Column="0" ColumnDefinitions="*,Auto" Margin="0,0,16,8">
+                <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding ProgressPct}"
+                             Height="6" CornerRadius="3" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding ProgressLabel}" Classes="mono-stat"
+                           FontWeight="SemiBold" Margin="10,0,0,0"
+                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+              </Grid>
+
+              <!-- Stats Row: Size · Speed · ETA · Peers -->
+              <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Spacing="16">
+                <TextBlock Text="{Binding SizeText}" Classes="mono-stat" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="{Binding SpeedText}" Classes="mono-stat" Foreground="{DynamicResource SuccessTextBrush}" />
+                <TextBlock Classes="mono-stat" Foreground="{DynamicResource TextSecondaryBrush}">
+                  <Run Text="ETA: " />
+                  <Run Text="{Binding EtaText}" />
+                </TextBlock>
+                <TextBlock Text="{Binding PeersText}" Classes="mono-stat" Foreground="{DynamicResource TextMutedBrush}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </Grid>
+</UserControl>

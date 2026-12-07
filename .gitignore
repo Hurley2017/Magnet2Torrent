@@ -30,3 +30,6 @@ build/
 .vercel/
 *.zip
 *.tar.gz
+
+# Downloaded native libmpv runtimes (fetched automatically by desktop/scripts/fetch-libmpv.*)
+desktop/MyTorrent.Desktop/native/
