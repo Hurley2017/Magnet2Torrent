@@ -74,12 +74,9 @@ jobs:
           path: dist/MyTorrent-Setup-*-win-x64.exe
 
   package-macos:
-    name: Build macOS (${{ matrix.rid }})
+    name: Build macOS (osx-arm64 & osx-x64)
     needs: test
     runs-on: macos-latest
-    strategy:
-      matrix:
-        rid: [osx-arm64, osx-x64]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -92,28 +89,31 @@ jobs:
           if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
           if [ -z "$V" ]; then V="4.1.0"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
-      - name: Fetch macOS libmpv (${{ matrix.rid }})
-        run: ./desktop/scripts/fetch-libmpv.sh ${{ matrix.rid }}
-      - name: Publish self-contained ${{ matrix.rid }}
-        run: |
-          dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj \
-            -c Release -r ${{ matrix.rid }} --self-contained true \
-            -p:Version=${{ steps.ver.outputs.version }}
-      - name: Assemble .app bundle & .dmg
+      - name: Fetch, publish & package macOS .dmg (osx-arm64 & osx-x64)
         run: |
           VER="${{ steps.ver.outputs.version }}"
-          PUB_DIR="desktop/MyTorrent.Desktop/bin/Release/net10.0/${{ matrix.rid }}/publish"
-          APP_DIR="dist/MyTorrent.app"
-          mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" dist
-          cp -R "$PUB_DIR/"* "$APP_DIR/Contents/MacOS/"
-          chmod +x "$APP_DIR/Contents/MacOS/MyTorrent"
-          sed -E "s|<string>[0-9]+\.[0-9]+\.[0-9]+</string>|<string>${VER}</string>|g" desktop/packaging/macos/Info.plist > "$APP_DIR/Contents/Info.plist"
-          cp desktop/MyTorrent.Desktop/Assets/icon.png "$APP_DIR/Contents/Resources/icon.png"
-          hdiutil create -volname "MyTorrent ${VER}" -srcfolder "$APP_DIR" -ov -format UDZO "dist/MyTorrent-${VER}-${{ matrix.rid }}.dmg"
+          mkdir -p dist
+          for RID in osx-arm64 osx-x64; do
+            ./desktop/scripts/fetch-libmpv.sh "$RID"
+            dotnet publish desktop/MyTorrent.Desktop/MyTorrent.Desktop.csproj \
+              -c Release -r "$RID" --self-contained true \
+              -p:Version="$VER"
+            PUB_DIR="desktop/MyTorrent.Desktop/bin/Release/net10.0/${RID}/publish"
+            DMG_STAGE="dist/stage-${RID}"
+            APP_DIR="${DMG_STAGE}/MyTorrent.app"
+            rm -rf "$DMG_STAGE"
+            mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+            cp -R "$PUB_DIR/"* "$APP_DIR/Contents/MacOS/"
+            chmod +x "$APP_DIR/Contents/MacOS/MyTorrent"
+            sed -E "s|<string>[0-9]+\.[0-9]+\.[0-9]+</string>|<string>${VER}</string>|g" desktop/packaging/macos/Info.plist > "$APP_DIR/Contents/Info.plist"
+            cp desktop/MyTorrent.Desktop/Assets/icon.png "$APP_DIR/Contents/Resources/icon.png"
+            hdiutil create -volname "MyTorrent ${VER}" -srcfolder "$DMG_STAGE" -ov -format UDZO "dist/MyTorrent-${VER}-${RID}.dmg"
+            rm -rf "$DMG_STAGE"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-${{ matrix.rid }}
-          path: dist/MyTorrent-*-${{ matrix.rid }}.dmg
+          name: macos-installers
+          path: dist/MyTorrent-*-osx-*.dmg
 
   package-linux:
     name: Build Linux (linux-x64)
