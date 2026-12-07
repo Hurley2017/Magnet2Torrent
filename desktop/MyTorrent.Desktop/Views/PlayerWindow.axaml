@@ -47,6 +47,26 @@
       </StackPanel>
     </Border>
 
+    <!-- Layer 2.5: Mid-Playback Buffering Loader (non-blocking centered card over video) -->
+    <Border IsVisible="{Binding IsMidPlaybackBuffering}"
+            Background="#D8121216"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="20,14"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsHitTestVisible="False">
+      <StackPanel Spacing="9" HorizontalAlignment="Center" MinWidth="200" MaxWidth="340">
+        <TextBlock Text="{Binding MidPlaybackBufferingText}"
+                   FontSize="13" FontWeight="SemiBold"
+                   Foreground="#FAFAFA" HorizontalAlignment="Center" />
+        <ProgressBar IsIndeterminate="True" Width="180" Height="4" HorizontalAlignment="Center" />
+        <TextBlock Text="{Binding StreamStatsText}" Classes="mono-stat" FontSize="11"
+                   Foreground="#A1A1AA" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </Border>
+
     <!-- Layer 3: Single Unified Floating OSD Pill (Play / Pause / Seek / Volume / Speed) -->
     <Border IsVisible="{Binding IsOsdVisible}"
             Background="#DD141418"
@@ -236,7 +256,11 @@
                 PointerExited="SeekTrackHost_OnPointerExited"
                 PointerReleased="SeekTrackHost_OnPointerReleased">
             <Border Height="5" CornerRadius="2.5" Background="#44FFFFFF" VerticalAlignment="Center" IsHitTestVisible="False" />
-            <Border x:Name="SeekBufferedFill" Height="5" CornerRadius="2.5" Background="#66D4D4D8"
+            <!-- Stage 1 (light gray): bytes received of the piece still downloading - not consumable yet -->
+            <Border x:Name="SeekProgressFill" Height="5" CornerRadius="2.5" Background="#AAE4E4E7"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />
+            <!-- Stage 2 (darker gray): pieces fully downloaded and verified - consumable by the player -->
+            <Border x:Name="SeekBufferedFill" Height="5" CornerRadius="2.5" Background="#71717A"
                     HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />
             <Border x:Name="SeekPlayedFill" Height="5" CornerRadius="2.5" Background="#E11D48"
                     HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />

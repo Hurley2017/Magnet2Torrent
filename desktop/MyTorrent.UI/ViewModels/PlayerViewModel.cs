@@ -16,11 +16,14 @@ public sealed partial class PlayerViewModel : ObservableObject
     private int _stopExecuted;
     private TaskCompletionSource<MediaFileOption?>? _filePickerTcs;
     private List<MediaFileOption> _allFilePickerOptions = new();
+    private const long MidPlaybackBufferDelayMs = 1000;
+    private long _midBufferStallStartTicks;
 
     [ObservableProperty] private string _title = "MyTorrent Player";
     [ObservableProperty] private string _streamStatsText = "Connecting…";
     [ObservableProperty] private bool _isPlaying;
     [ObservableProperty] private bool _isBuffering = true;
+    [ObservableProperty] private bool _isMidPlaybackBuffering;
     [ObservableProperty] private string _bufferingLabel = "Connecting to swarm…";
     [ObservableProperty] private int _bufferingPercent;
     [ObservableProperty] private bool _isHudVisible = true;
@@ -31,7 +34,8 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty] private double _durationMs = 1;
     [ObservableProperty] private string _elapsedText = "00:00";
     [ObservableProperty] private string _durationText = "00:00";
-    [ObservableProperty] private double _bufferedFraction; // 0..1 for seek bar buffered-ahead indicator
+    [ObservableProperty] private double _bufferedFraction; // 0..1 downloaded & verified (consumable) ahead of playhead
+    [ObservableProperty] private double _bufferedProgressFraction; // 0..1 incl. bytes of the piece still downloading (light segment)
 
     [ObservableProperty] private int _volume = 100;
     [ObservableProperty] private bool _isMuted;
@@ -73,6 +77,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     public string FullscreenIconKind => IsFullscreen ? "minimize-2" : "maximize-2";
     public bool IsBrightnessModified => Math.Abs(Brightness - 1.0f) > 0.01f;
     public string BrightnessBadgeText => $"Brightness {Math.Round(Brightness * 100)}%";
+    public string MidPlaybackBufferingText => BufferingPercent > 0 ? $"Buffering… {BufferingPercent}%" : "Buffering…";
 
     // Outbound commands/events for the libmpv host window
     public event Action? PlayPauseRequested;
@@ -100,6 +105,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         OnPropertyChanged(nameof(VolumeLabel));
     }
     partial void OnPlaybackRateChanged(float value) => OnPropertyChanged(nameof(PlaybackRateBadge));
+    partial void OnBufferingPercentChanged(int value) => OnPropertyChanged(nameof(MidPlaybackBufferingText));
     partial void OnBrightnessChanged(float value)
     {
         OnPropertyChanged(nameof(IsBrightnessModified));
@@ -126,6 +132,8 @@ public sealed partial class PlayerViewModel : ObservableObject
         Title = string.IsNullOrWhiteSpace(title) ? "MyTorrent Player" : title;
         IsFilePickerVisible = false;
         IsBuffering = true;
+        _midBufferStallStartTicks = 0;
+        IsMidPlaybackBuffering = false;
         BufferingLabel = "Connecting to P2P swarm…";
         BufferingPercent = 0;
         StreamStatsText = "Connecting…";
@@ -234,6 +242,8 @@ public sealed partial class PlayerViewModel : ObservableObject
         Title = string.IsNullOrWhiteSpace(title) ? currentFile.Name : title;
         IsTemporaryStream = isTemporaryStream;
         IsSavingToDownloads = false;
+        _midBufferStallStartTicks = 0;
+        IsMidPlaybackBuffering = false;
         CurrentFileIndex = currentFile.FileIndex;
 
         Playlist.Clear();
@@ -243,14 +253,44 @@ public sealed partial class PlayerViewModel : ObservableObject
         OnPropertyChanged(nameof(PlaylistCountLabel));
     }
 
-    public void UpdateStreamStats(string speedText, double bufferedPct, double bufferedEndFraction = 0)
+    public void UpdateStreamStats(string speedText, double bufferedPct, double bufferedEndFraction = 0, double inProgressEndFraction = 0)
     {
         StreamStatsText = speedText;
-        BufferingPercent = (int)Math.Clamp(Math.Round(bufferedPct), 0, 100);
         if (IsBuffering)
+        {
+            BufferingPercent = (int)Math.Clamp(Math.Round(bufferedPct), 0, 100);
             BufferingLabel = speedText;
+        }
         if (bufferedEndFraction > 0)
             BufferedFraction = Math.Clamp(bufferedEndFraction, 0.0, 1.0);
+        BufferedProgressFraction = Math.Clamp(Math.Max(inProgressEndFraction, BufferedFraction), 0.0, 1.0);
+    }
+
+    /// <summary>
+    /// Shows the mid-playback loader only after playback/seeking has remained stalled for at least
+    /// <see cref="MidPlaybackBufferDelayMs"/>, preventing flashes on quick local or backward seeks.
+    /// </summary>
+    public void UpdateMidPlaybackBuffering(
+        bool isStalled,
+        bool isPausedForCache,
+        int cacheBufferingPercent,
+        long nowTicksMs)
+    {
+        if (!isStalled || IsBuffering || IsFilePickerVisible)
+        {
+            _midBufferStallStartTicks = 0;
+            IsMidPlaybackBuffering = false;
+            return;
+        }
+
+        if (_midBufferStallStartTicks == 0)
+            _midBufferStallStartTicks = nowTicksMs;
+
+        if (nowTicksMs - _midBufferStallStartTicks < MidPlaybackBufferDelayMs)
+            return;
+
+        BufferingPercent = isPausedForCache ? Math.Clamp(cacheBufferingPercent, 0, 100) : 0;
+        IsMidPlaybackBuffering = true;
     }
 
     public void UpdatePlaybackTime(long currentMs, long totalMs)

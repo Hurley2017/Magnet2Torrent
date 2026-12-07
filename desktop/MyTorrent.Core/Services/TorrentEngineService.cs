@@ -18,6 +18,13 @@ public sealed record ActiveStreamHandle(
     bool IsTemporaryStream,
     string MagnetUri = "");
 
+/// <summary>
+/// Two-stage stream buffer, both as fractions [0..1] of the streamed file:
+/// <paramref name="VerifiedEnd"/> = fully downloaded &amp; verified (consumable) data ahead of the playhead,
+/// <paramref name="InProgressEnd"/> = <paramref name="VerifiedEnd"/> plus bytes received for the piece still downloading.
+/// </summary>
+public readonly record struct StreamBufferRanges(double VerifiedEnd, double InProgressEnd);
+
 public sealed record StreamStatsSnapshot(
     string StateLabel,
     string SpeedText,
@@ -270,6 +277,9 @@ public sealed class TorrentEngineService : IAsyncDisposable
 
     public double GetBufferedEndFraction(string? streamUri, double playbackFraction) =>
         _mediaHttpServer.GetBufferedEndFraction(streamUri, playbackFraction);
+
+    public StreamBufferRanges GetStreamBufferRanges(string? streamUri, double playbackFraction) =>
+        _mediaHttpServer.GetBufferRanges(streamUri, playbackFraction);
 
     public static string FormatEta(long remainingBytes, long downloadRateBytesPerSec, bool isComplete, bool isPaused)
     {
@@ -1330,6 +1340,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 {
                     if (existingId != null)
                         ClearPausedDownloadState(existingId, "Fetching Metadata");
+                    requester = await EnsureStreamingPickerAsync(manager, infoHex, ct);
                     await StartAndAnnounceAsync(manager);
                     if (existingId != null)
                         ClearPausedDownloadState(existingId, "Fetching Metadata");
@@ -1357,6 +1368,9 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 await AttachAllTrackerTiersAsync(manager, allTrackers);
                 if (!manager.HasMetadata)
                 {
+                    // Install streaming picker before starting so we don't have to stop, disconnect all
+                    // peers, swap pickers, and re-announce once metadata arrives.
+                    requester = await EnsureStreamingPickerAsync(manager, infoHex, ct);
                     await StartAndAnnounceAsync(manager);
                 }
             }
@@ -1648,7 +1662,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
                     TriggerPeerDiscovery(manager);
             }
 
-            await Task.Delay(100, ct);
+            await Task.Delay(50, ct);
         }
     }
 

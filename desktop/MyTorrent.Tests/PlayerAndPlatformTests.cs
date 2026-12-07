@@ -25,9 +25,14 @@ public class PlayerAndPlatformTests
             videoView.SetSpeed(1.25f);
             videoView.SetAudioTrack(1);
             videoView.SetSubtitleTrack(-1);
+            // Calling LoadMedia before an OpenGL render context exists must queue cleanly without
+            // triggering vo=libmpv "No render context set" errors.
+            videoView.LoadMedia("http://127.0.0.1:1/stream/test.mkv");
+            Assert.Null(videoView.LastEndFileError);
 
             var snap = videoView.PollStateAndDrainEvents(out _, out _);
             Assert.Equal(0, snap.TrackCount);
+            Assert.Null(videoView.LastEndFileError);
         }
         catch (DllNotFoundException)
         {
@@ -58,6 +63,32 @@ public class PlayerAndPlatformTests
         vm.UpdatePlaybackTime(90_000, 3_661_000);
         Assert.Equal("01:30", vm.ElapsedText);
         Assert.Equal("01:01:01", vm.DurationText);
+
+        Assert.False(vm.IsMidPlaybackBuffering);
+        vm.IsBuffering = false;
+
+        // Short seek/refresh stall (< 1s) must not flash the buffering loader
+        vm.UpdateMidPlaybackBuffering(isStalled: true, isPausedForCache: false, cacheBufferingPercent: 100, nowTicksMs: 1_000);
+        vm.UpdateMidPlaybackBuffering(isStalled: true, isPausedForCache: false, cacheBufferingPercent: 100, nowTicksMs: 1_700);
+        Assert.False(vm.IsMidPlaybackBuffering);
+
+        // Quick recovery resets the debounce timer
+        vm.UpdateMidPlaybackBuffering(isStalled: false, isPausedForCache: false, cacheBufferingPercent: 100, nowTicksMs: 1_800);
+        Assert.False(vm.IsMidPlaybackBuffering);
+
+        // Sustained stall >= 1s shows loader; seeking without cache% shows "Buffering…"
+        vm.UpdateMidPlaybackBuffering(isStalled: true, isPausedForCache: false, cacheBufferingPercent: 100, nowTicksMs: 2_000);
+        Assert.False(vm.IsMidPlaybackBuffering);
+        vm.UpdateMidPlaybackBuffering(isStalled: true, isPausedForCache: true, cacheBufferingPercent: 65, nowTicksMs: 3_050);
+        Assert.True(vm.IsMidPlaybackBuffering);
+        Assert.Equal("Buffering… 65%", vm.MidPlaybackBufferingText);
+
+        vm.UpdateMidPlaybackBuffering(isStalled: true, isPausedForCache: false, cacheBufferingPercent: 100, nowTicksMs: 3_250);
+        Assert.Equal("Buffering…", vm.MidPlaybackBufferingText);
+
+        // Resuming playback hides the loader immediately
+        vm.UpdateMidPlaybackBuffering(isStalled: false, isPausedForCache: false, cacheBufferingPercent: 100, nowTicksMs: 3_400);
+        Assert.False(vm.IsMidPlaybackBuffering);
     }
 
     [Fact]

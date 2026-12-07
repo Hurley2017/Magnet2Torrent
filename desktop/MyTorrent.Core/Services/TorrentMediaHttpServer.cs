@@ -148,6 +148,58 @@ public sealed class TorrentMediaHttpServer : IAsyncDisposable
         return ComputeContiguousBufferedEndFraction(file, manager.Bitfield, pieceLength, playbackFraction);
     }
 
+    /// <summary>
+    /// Two-stage stream buffer for the seek bar:
+    /// <c>VerifiedEnd</c> is the end of fully downloaded and hash-verified contiguous pieces ahead of the
+    /// playhead (data the player can actually consume); <c>InProgressEnd</c> extends it by the bytes already
+    /// received for the first still-incomplete piece, which is not consumable until the piece finishes.
+    /// </summary>
+    public StreamBufferRanges GetBufferRanges(string? streamUri, double playbackFraction)
+    {
+        var clampedPlay = Math.Clamp(playbackFraction, 0, 1);
+        if (string.IsNullOrWhiteSpace(streamUri) || !Uri.TryCreate(streamUri, UriKind.Absolute, out var uri))
+            return new StreamBufferRanges(clampedPlay, clampedPlay);
+
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 2 || !_routes.TryGetValue(segments[1], out var media))
+            return new StreamBufferRanges(clampedPlay, clampedPlay);
+
+        var (manager, file, requester) = media.Snapshot();
+        var pieceLength = Math.Max(1, manager.Torrent?.PieceLength ?? 262_144);
+        return ComputeBufferRanges(file, manager.Bitfield, pieceLength, playbackFraction,
+            requester == null ? null : requester.GetPartialPieceBytes);
+    }
+
+    public static StreamBufferRanges ComputeBufferRanges(
+        ITorrentManagerFile file,
+        ReadOnlyBitField? bitfield,
+        int pieceLength,
+        double playbackFraction,
+        Func<int, long>? partialPieceBytes)
+    {
+        var verified = ComputeContiguousBufferedEndFraction(file, bitfield, pieceLength, playbackFraction);
+        if (file.Length <= 0 || bitfield == null || bitfield.Length == 0 || partialPieceBytes == null ||
+            file.BitField.AllTrue || verified >= 1.0)
+            return new StreamBufferRanges(verified, verified);
+
+        var startPiece = Math.Clamp(file.StartPieceIndex, 0, bitfield.Length - 1);
+        var endPiece = Math.Clamp(file.EndPieceIndex, startPiece, bitfield.Length - 1);
+
+        // First piece (at/after the playhead) that is still missing: that is the one blocking playback.
+        var clampedPlay = Math.Clamp(playbackFraction, 0.0, 1.0);
+        var playOffset = (long)(clampedPlay * file.Length);
+        var firstMissing = (int)Math.Clamp((file.OffsetInTorrent + playOffset) / Math.Max(1, pieceLength), startPiece, endPiece);
+        while (firstMissing <= endPiece && bitfield[firstMissing]) firstMissing++;
+        if (firstMissing > endPiece)
+            return new StreamBufferRanges(verified, verified);
+
+        var received = Math.Max(0, partialPieceBytes(firstMissing));
+        var progressAbsolute = (long)firstMissing * pieceLength + received;
+        var progressInFile = Math.Clamp(progressAbsolute - file.OffsetInTorrent, 0, file.Length);
+        var inProgress = Math.Clamp((double)progressInFile / file.Length, 0.0, 1.0);
+        return new StreamBufferRanges(verified, Math.Max(verified, inProgress));
+    }
+
     public static double ComputeContiguousBufferedEndFraction(
         ITorrentManagerFile file,
         ReadOnlyBitField? bitfield,
@@ -442,10 +494,11 @@ public sealed class TorrentMediaHttpServer : IAsyncDisposable
         var pieceLength = Math.Max(1, manager.Torrent?.PieceLength ?? 262_144);
         var requestLen = end - start + 1;
 
+        var tailWindow = Math.Max((long)pieceLength * 2, 8L * 1024 * 1024);
         var isTailProbe =
             totalLength > (long)pieceLength * 4 &&
-            start >= Math.Max(0, totalLength - Math.Max((long)pieceLength * 2, 4L * 1024 * 1024)) &&
-            requestLen <= 2L * 1024 * 1024;
+            start >= Math.Max(0, totalLength - tailWindow) &&
+            (requestLen <= 2L * 1024 * 1024 || media.LastPlaybackEndOffset < totalLength / 2);
 
         if (requester != null)
         {
@@ -453,7 +506,9 @@ public sealed class TorrentMediaHttpServer : IAsyncDisposable
             {
                 requester.SetTailProbe(file, start);
             }
-            else if (media.LastPlaybackEndOffset < 0 || Math.Abs(start - media.LastPlaybackEndOffset) > (long)pieceLength * 6)
+            else if (media.LastPlaybackEndOffset < 0 ||
+                     Math.Abs(start - media.LastPlaybackEndOffset) > (long)pieceLength * 6 ||
+                     start < media.LastPlaybackEndOffset - pieceLength)
             {
                 requester.SeekToPosition(file, start);
             }

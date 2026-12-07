@@ -14,6 +14,7 @@ public readonly record struct MpvPlaybackSnapshot(
     bool IsPlaying,
     bool IsPaused,
     bool IsPausedForCache,
+    bool IsSeeking,
     bool IsEofReached,
     bool IsCoreIdle,
     double PositionSec,
@@ -41,6 +42,7 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
     private bool _disposed;
     private bool _terminateRequested;
     private int _renderPending;
+    private string? _pendingMediaUri;
 
     // Rooted native delegates so GC never collects them while libmpv holds function pointers
     private MpvGetProcAddressDelegate? _getProcAddressDelegate;
@@ -48,6 +50,7 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
     private IntPtr _macOpenGlFramework = IntPtr.Zero;
 
     public bool IsMpvInitialized => _mpv != IntPtr.Zero;
+    public string? LastEndFileError { get; private set; }
 
     public void EnsureInitialized(bool hardwareDecoding, string? preferredAudioLang = null, string? preferredSubLang = null)
     {
@@ -116,23 +119,41 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
 
     public void LoadMedia(string uriOrPath)
     {
+        var needRenderKick = false;
         lock (_sync)
         {
             if (_mpv == IntPtr.Zero) return;
-            MpvNative.SetPropertyFlag(_mpv, "pause", false);
-            MpvNative.CommandAsync(_mpv, "loadfile", uriOrPath, "replace");
+            LastEndFileError = null;
+            if (_renderCtx == IntPtr.Zero)
+            {
+                // Defer loadfile until OnOpenGlRender creates the render context; calling loadfile
+                // before _renderCtx is set causes vo=libmpv to abort immediately ("No render context set").
+                _pendingMediaUri = uriOrPath;
+                needRenderKick = _glInitialized;
+            }
+            else
+            {
+                _pendingMediaUri = null;
+                MpvNative.SetPropertyFlag(_mpv, "pause", false);
+                MpvNative.CommandAsync(_mpv, "loadfile", uriOrPath, "replace");
+                needRenderKick = true;
+            }
         }
 
-        Dispatcher.UIThread.Post(() =>
+        if (needRenderKick)
         {
-            if (!_disposed) RequestNextFrameRendering();
-        }, DispatcherPriority.Render);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_disposed) RequestNextFrameRendering();
+            }, DispatcherPriority.Render);
+        }
     }
 
     public void StopPlayback()
     {
         lock (_sync)
         {
+            _pendingMediaUri = null;
             if (_mpv == IntPtr.Zero) return;
             MpvNative.CommandAsync(_mpv, "stop");
         }
@@ -280,11 +301,22 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
                 var ev = Marshal.PtrToStructure<MpvEvent>(evPtr);
                 if (ev.EventId == MpvEventId.None) break;
                 if (ev.EventId == MpvEventId.FileLoaded) fileLoadedEvent = true;
-                if (ev.EventId == MpvEventId.EndFile) endFileEvent = true;
+                if (ev.EventId == MpvEventId.EndFile)
+                {
+                    endFileEvent = true;
+                    if (ev.Data != IntPtr.Zero)
+                    {
+                        var reason = Marshal.ReadInt32(ev.Data, 0);
+                        var error = Marshal.ReadInt32(ev.Data, 4);
+                        if (reason == 4) // MPV_END_FILE_REASON_ERROR
+                            LastEndFileError = error != 0 ? MpvNative.GetErrorMessage(error) : "Playback error";
+                    }
+                }
             }
 
             MpvNative.TryGetPropertyFlag(_mpv, "pause", out var paused);
             MpvNative.TryGetPropertyFlag(_mpv, "paused-for-cache", out var pausedForCache);
+            MpvNative.TryGetPropertyFlag(_mpv, "seeking", out var seeking);
             MpvNative.TryGetPropertyFlag(_mpv, "eof-reached", out var eofReached);
             MpvNative.TryGetPropertyFlag(_mpv, "core-idle", out var coreIdle);
             MpvNative.TryGetPropertyDouble(_mpv, "time-pos", out var posSec);
@@ -298,6 +330,7 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
                 IsPlaying: isPlaying,
                 IsPaused: paused,
                 IsPausedForCache: pausedForCache,
+                IsSeeking: seeking,
                 IsEofReached: eofReached,
                 IsCoreIdle: coreIdle,
                 PositionSec: Math.Max(0, posSec),
@@ -406,6 +439,14 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
                 _renderCtx,
                 Marshal.GetFunctionPointerForDelegate(_renderUpdateDelegate),
                 IntPtr.Zero);
+
+            if (!string.IsNullOrEmpty(_pendingMediaUri))
+            {
+                var queuedUri = _pendingMediaUri;
+                _pendingMediaUri = null;
+                MpvNative.SetPropertyFlag(_mpv, "pause", false);
+                MpvNative.CommandAsync(_mpv, "loadfile", queuedUri, "replace");
+            }
         }
     }
 
@@ -495,6 +536,7 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
         {
             _disposed = true;
             _terminateRequested = true;
+            _pendingMediaUri = null;
             if (_renderCtx != IntPtr.Zero)
             {
                 try { MpvNative.mpv_render_context_set_update_callback(_renderCtx, IntPtr.Zero, IntPtr.Zero); } catch { }
@@ -515,6 +557,7 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
         {
             _disposed = true;
             _terminateRequested = true;
+            _pendingMediaUri = null;
             if (_renderCtx != IntPtr.Zero)
             {
                 ctxToFree = _renderCtx;

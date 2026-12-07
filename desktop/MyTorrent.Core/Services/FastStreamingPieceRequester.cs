@@ -16,6 +16,10 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
     private readonly object _sync = new();
     private readonly PriorityPicker _picker = new(new StandardPicker());
 
+    // Blocks received so far for pieces that are not yet complete/verified (pieceIndex -> blockIndexes).
+    // Only used for UI feedback (stream buffer "in-progress" segment); never affects piece picking.
+    private readonly Dictionary<int, HashSet<int>> _partialBlocks = new();
+
     private IPieceRequesterData? _data;
     private IMessageEnqueuer? _enqueuer;
     private ReadOnlyBitField[] _ignorables = Array.Empty<ReadOnlyBitField>();
@@ -26,6 +30,7 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
     private int _fileEndPiece = -1;
     private int _cursorPiece;
     private int _tailProbePiece = -1;
+    private bool _tailSeekActive;
     private bool _hasConfiguredTarget;
 
     public bool InEndgameMode { get; private set; }
@@ -46,6 +51,7 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
         {
             _data = torrentData;
             _enqueuer = enqueuer;
+            _partialBlocks.Clear();
             _ignorables = ignorableBitfields.ToArray();
             _tempAvailable = new BitField(torrentData.PieceCount);
             _picker.Initialise(torrentData);
@@ -80,6 +86,7 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
             _tailProbePiece = enableTailProbe && _fileEndPiece > _fileStartPiece
                 ? _fileEndPiece
                 : -1;
+            _tailSeekActive = false;
             _hasConfiguredTarget = true;
         }
     }
@@ -91,6 +98,7 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
             if (_data == null) return;
             var piece = ByteToFilePiece(file, bytePosition);
             _tailProbePiece = piece;
+            _tailSeekActive = true;
         }
     }
 
@@ -196,7 +204,6 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
             _pickBuffer = new PieceSegment[desiredCount];
 
         var totalPicked = 0;
-        var span = _pickBuffer.AsSpan(0, desiredCount);
 
         // Find the first piece at or after _cursorPiece within the target file that this peer
         // actually has and we still need. This guarantees strictly sequential buffering right
@@ -218,14 +225,27 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
             }
         }
 
-        totalPicked += PickRange(peer, filtered, otherPeers, focusPiece, focusPiece, span, ref desiredCount);
+        if (_tailSeekActive && _tailProbePiece >= _fileStartPiece && _tailProbePiece <= _fileEndPiece && filtered[_tailProbePiece])
+        {
+            // An HTTP tail seek (e.g. MKV SeekHead->Tags or MP4 moov) is actively blocked waiting
+            // on _tailProbePiece: service it before focusPiece so metadata opening cannot stall.
+            totalPicked += PickRange(peer, filtered, otherPeers, _tailProbePiece, _tailProbePiece, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
+            if (desiredCount > 0 && peer.CanRequestMorePieces && filtered[_tailProbePiece])
+            {
+                totalPicked += EnqueueDuplicateRequests(peer, filtered, _tailProbePiece, maxDuplicates: 3, maxCount: Math.Min(3, desiredCount), ref desiredCount);
+            }
+            if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
+        }
+
+        totalPicked += PickRange(peer, filtered, otherPeers, focusPiece, focusPiece, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
         if (desiredCount > 0 && peer.CanRequestMorePieces && filtered[focusPiece])
         {
-            totalPicked += EnqueueDuplicateRequests(peer, filtered, focusPiece, maxDuplicates: 3, maxCount: 3, ref desiredCount);
+            var dupCap = focusPiece == _cursorPiece ? Math.Min(6, desiredCount) : 3;
+            totalPicked += EnqueueDuplicateRequests(peer, filtered, focusPiece, maxDuplicates: 3, maxCount: dupCap, ref desiredCount);
         }
         if (desiredCount <= 0 || !peer.CanRequestMorePieces) return totalPicked;
 
-        if (_tailProbePiece >= _fileStartPiece && _tailProbePiece <= _fileEndPiece && filtered[_tailProbePiece])
+        if (!_tailSeekActive && _tailProbePiece >= _fileStartPiece && _tailProbePiece <= _fileEndPiece && filtered[_tailProbePiece])
         {
             var tailStart = Math.Max(_fileStartPiece, _tailProbePiece - 1);
             totalPicked += PickRange(peer, filtered, otherPeers, tailStart, _tailProbePiece, _pickBuffer.AsSpan(0, desiredCount), ref desiredCount);
@@ -313,7 +333,38 @@ public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
     {
         lock (_sync)
         {
-            return _picker.ValidatePiece(peer, pieceSegment, out pieceComplete, peersInvolved);
+            var valid = _picker.ValidatePiece(peer, pieceSegment, out pieceComplete, peersInvolved);
+            if (valid)
+            {
+                if (pieceComplete)
+                {
+                    _partialBlocks.Remove(pieceSegment.PieceIndex);
+                    if (pieceSegment.PieceIndex == _tailProbePiece)
+                        _tailSeekActive = false;
+                }
+                else
+                {
+                    if (!_partialBlocks.TryGetValue(pieceSegment.PieceIndex, out var blocks))
+                        _partialBlocks[pieceSegment.PieceIndex] = blocks = new HashSet<int>();
+                    blocks.Add(pieceSegment.BlockIndex);
+                }
+            }
+            return valid;
+        }
+    }
+
+    /// <summary>
+    /// Bytes already received (but not yet hash-verified) for a piece that is still downloading.
+    /// Returns 0 once the piece is complete or if no block has arrived yet.
+    /// </summary>
+    public long GetPartialPieceBytes(int pieceIndex)
+    {
+        lock (_sync)
+        {
+            if (!_partialBlocks.TryGetValue(pieceIndex, out var blocks)) return 0;
+            var pieceLength = _data?.PieceLength ?? 0;
+            var bytes = (long)blocks.Count * Constants.BlockSize;
+            return pieceLength > 0 ? Math.Min(bytes, pieceLength) : bytes;
         }
     }
 

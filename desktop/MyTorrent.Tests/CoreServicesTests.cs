@@ -1055,6 +1055,75 @@ public class CoreServicesTests
         Assert.Equal(0.4, bufferedEnd, precision: 3);
     }
 
+    [Fact]
+    public void TorrentMediaHttpServer_BufferRanges_SeparateVerifiedFromInProgressPiece()
+    {
+        var file = new FakeTorrentFile
+        {
+            Path = "movie.mp4",
+            StartPieceIndex = 0,
+            EndPieceIndex = 9,
+            PieceCount = 10,
+            Length = 10L * 1024 * 1024,
+            OffsetInTorrent = 0
+        };
+
+        var bf = new MonoTorrent.BitField(10);
+        bf[0] = true;
+        bf[1] = true;
+        bf[2] = true;
+        bf[3] = true;
+        // piece 4 is downloading: 256 KiB of 1 MiB received; piece 9 already verified (not contiguous)
+        bf[9] = true;
+
+        var ranges = TorrentMediaHttpServer.ComputeBufferRanges(
+            file, bf, 1024 * 1024, playbackFraction: 0.1, partialPieceBytes: p => p == 4 ? 256 * 1024 : 0);
+
+        Assert.Equal(0.4, ranges.VerifiedEnd, precision: 3);
+        Assert.Equal(0.425, ranges.InProgressEnd, precision: 3);
+
+        // No partial data yet: both stages coincide
+        var none = TorrentMediaHttpServer.ComputeBufferRanges(file, bf, 1024 * 1024, 0.1, _ => 0);
+        Assert.Equal(none.VerifiedEnd, none.InProgressEnd, precision: 6);
+
+        // Playhead inside the missing piece: in-progress never falls behind the verified/playhead position
+        var atGap = TorrentMediaHttpServer.ComputeBufferRanges(file, bf, 1024 * 1024, 0.45, p => p == 4 ? 128 * 1024 : 0);
+        Assert.True(atGap.InProgressEnd >= atGap.VerifiedEnd);
+        Assert.Equal(0.45, atGap.VerifiedEnd, precision: 3);
+    }
+
+    [Fact]
+    public void FastStreamingPieceRequester_ActiveTailSeekNotStarvedByFocusPiece()
+    {
+        var file = new FakeTorrentFile
+        {
+            Path = "movie.mkv",
+            StartPieceIndex = 0,
+            EndPieceIndex = 49,
+            PieceCount = 50,
+            Length = 50L * 1024 * 1024,
+            OffsetInTorrent = 0,
+            Priority = MonoTorrent.Priority.Highest
+        };
+        // 1 MiB pieces = 64 blocks per piece, exceeding peer PreferredRequestAmount (16)
+        var data = new FakeRequesterData([file], pieceCount: 50, pieceLength: 1024 * 1024);
+        var enqueuer = new FakeEnqueuer();
+        var requester = new FastStreamingPieceRequester();
+        requester.Initialise(data, enqueuer, [new MonoTorrent.BitField(50)]);
+        requester.ConfigureTarget(file, enableTailProbe: false);
+
+        // Simulate demux_mkv seeking to EOF for SeekHead/Tags while piece 0..49 are not downloaded yet
+        requester.SetTailProbe(file, file.Length - 4096);
+
+        var available = new MonoTorrent.BitField(50);
+        available.SetAll(true);
+        var peer = new FakePeerRequester(preferredAmount: 16);
+
+        requester.AddRequests(peer, available, []);
+
+        Assert.Contains(enqueuer.Segments, s => s.PieceIndex == 49);
+    }
+
     // ─── Test Doubles ────────────────────────────────────────────────────────
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
@@ -1093,9 +1162,28 @@ public class CoreServicesTests
 
     private sealed class FakeEnqueuer : MonoTorrent.PiecePicking.IMessageEnqueuer
     {
-        public void EnqueueRequest(MonoTorrent.PiecePicking.IRequester peer, MonoTorrent.PiecePicking.PieceSegment segment) { }
-        public void EnqueueRequests(MonoTorrent.PiecePicking.IRequester peer, Span<MonoTorrent.PiecePicking.PieceSegment> segments) { }
+        public List<MonoTorrent.PiecePicking.PieceSegment> Segments { get; } = new();
+        public void EnqueueRequest(MonoTorrent.PiecePicking.IRequester peer, MonoTorrent.PiecePicking.PieceSegment segment) => Segments.Add(segment);
+        public void EnqueueRequests(MonoTorrent.PiecePicking.IRequester peer, Span<MonoTorrent.PiecePicking.PieceSegment> segments)
+        {
+            foreach (var s in segments) Segments.Add(s);
+        }
         public void EnqueueCancellation(MonoTorrent.PiecePicking.IRequester peer, MonoTorrent.PiecePicking.PieceSegment segment) { }
         public void EnqueueCancellations(MonoTorrent.PiecePicking.IRequester peer, Span<MonoTorrent.PiecePicking.PieceSegment> segments) { }
+    }
+
+    private sealed class FakePeerRequester(int preferredAmount) : MonoTorrent.PiecePicking.IRequester
+    {
+        public int AmRequestingPiecesCount { get; set; }
+        public bool CanRequestMorePieces => AmRequestingPiecesCount < MaxPendingRequests;
+        public long DownloadSpeed => 1_000_000;
+        public List<int> IsAllowedFastPieces { get; } = new();
+        public bool IsChoking => false;
+        public int MaxPendingRequests => 64;
+        public int RepeatedHashFails => 0;
+        public List<int> SuggestedPieces { get; } = new();
+        public bool SupportsFastPeer => true;
+        public bool CanCancelRequests => true;
+        public int PreferredRequestAmount(int pieceLength) => preferredAmount;
     }
 }

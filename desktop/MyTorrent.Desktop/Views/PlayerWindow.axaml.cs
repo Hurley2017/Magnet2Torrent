@@ -24,6 +24,7 @@ public partial class PlayerWindow : Window
     private bool _isPointerOverHud;
     private bool _suppressTrackEvents;
     private bool _tracksInitialized;
+    private int _lastTrackCount;
     private bool _eofAnnounced;
     private WindowState _previousWindowState = WindowState.Normal;
 
@@ -75,7 +76,8 @@ public partial class PlayerWindow : Window
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(PlayerViewModel.PositionMs) or nameof(PlayerViewModel.DurationMs)
-                or nameof(PlayerViewModel.BufferedFraction) or nameof(PlayerViewModel.Volume)
+                or nameof(PlayerViewModel.BufferedFraction) or nameof(PlayerViewModel.BufferedProgressFraction)
+                or nameof(PlayerViewModel.Volume)
                 or nameof(PlayerViewModel.IsMuted))
             {
                 UpdateBarVisuals();
@@ -113,6 +115,9 @@ public partial class PlayerWindow : Window
 
             SeekPlayedFill.Width = seekWidth * playFrac;
             SeekBufferedFill.Width = seekWidth * bufFrac;
+            // Light segment: bytes received for the piece still downloading (not yet consumable)
+            var progFrac = Math.Clamp(ViewModel.BufferedProgressFraction, bufFrac, 1);
+            SeekProgressFill.Width = seekWidth * progFrac;
             var thumbLeft = Math.Clamp(seekWidth * playFrac - 7, 0, Math.Max(0, seekWidth - 14));
             SeekThumb.Margin = new Thickness(thumbLeft, 0, 0, 0);
         }
@@ -159,14 +164,17 @@ public partial class PlayerWindow : Window
         _activeStreamUri = handle.StreamUri;
         _pendingCompanionSubtitles = handle.SubtitleUris;
         _tracksInitialized = false;
+        _lastTrackCount = 0;
         _eofAnnounced = false;
 
         try
         {
             EnsurePlayerInitialized();
-            VideoView.LoadMedia(handle.StreamUri);
             ViewModel.IsPlaying = true;
-            ViewModel.IsBuffering = false;
+            ViewModel.IsBuffering = true;
+            ViewModel.IsMidPlaybackBuffering = false;
+            ViewModel.BufferingLabel = "Opening video stream…";
+            VideoView.LoadMedia(handle.StreamUri);
             _uiTimer.Start();
             WakeHud();
         }
@@ -183,8 +191,9 @@ public partial class PlayerWindow : Window
         Dispatcher.UIThread.Post(() =>
         {
             var playFrac = ViewModel.DurationMs > 0 ? ViewModel.PositionMs / ViewModel.DurationMs : 0;
-            var bufferedEnd = _engine.GetBufferedEndFraction(_activeStreamUri, playFrac);
-            ViewModel.UpdateStreamStats(stats.SpeedText, stats.BufferedPct, Math.Max(ViewModel.BufferedFraction, bufferedEnd));
+            var ranges = _engine.GetStreamBufferRanges(_activeStreamUri, playFrac);
+            ViewModel.UpdateStreamStats(stats.SpeedText, stats.BufferedPct,
+                Math.Max(ViewModel.BufferedFraction, ranges.VerifiedEnd), ranges.InProgressEnd);
         });
     }
 
@@ -344,9 +353,10 @@ public partial class PlayerWindow : Window
 
         var snap = VideoView.PollStateAndDrainEvents(out var fileLoaded, out var endFile);
 
-        if ((fileLoaded || (!_tracksInitialized && snap.TrackCount > 0)) && !_tracksInitialized)
+        if ((fileLoaded || snap.TrackCount > 0 || snap.DurationSec > 0) && !_tracksInitialized)
         {
             _tracksInitialized = true;
+            _lastTrackCount = snap.TrackCount;
             ViewModel.IsBuffering = false;
             VideoView.SetBrightness(ViewModel.Brightness);
             VideoView.SetSpeed(ViewModel.PlaybackRate);
@@ -363,11 +373,32 @@ public partial class PlayerWindow : Window
             RefreshTracks(applyPreferredLanguages: true);
             WakeHud();
         }
-
-        if (snap.IsPausedForCache)
+        else if (_tracksInitialized && snap.TrackCount > 0 && snap.TrackCount != _lastTrackCount)
         {
-            ViewModel.BufferingPercent = snap.CacheBufferingPercent;
+            _lastTrackCount = snap.TrackCount;
+            RefreshTracks(applyPreferredLanguages: false);
         }
+
+        if (endFile && !_tracksInitialized && snap.DurationSec <= 0)
+        {
+            var err = VideoView.LastEndFileError;
+            ViewModel.IsPlaying = false;
+            ViewModel.IsMidPlaybackBuffering = false;
+            ViewModel.IsBuffering = true;
+            ViewModel.BufferingLabel = !string.IsNullOrWhiteSpace(err)
+                ? $"Stream playback error: {err}"
+                : "Stream ended before video metadata could be loaded.";
+            ShowOsdTimed("Stream failed to load");
+            return;
+        }
+
+        var isStalled = _tracksInitialized && !snap.IsEofReached &&
+                        (snap.IsPausedForCache || snap.IsSeeking || (snap.IsCoreIdle && !snap.IsPaused));
+        ViewModel.UpdateMidPlaybackBuffering(
+            isStalled,
+            snap.IsPausedForCache,
+            snap.CacheBufferingPercent,
+            Environment.TickCount64);
 
         if (!_isDraggingSeek && snap.DurationSec > 0)
         {
@@ -376,9 +407,11 @@ public partial class PlayerWindow : Window
             ViewModel.UpdatePlaybackTime(curMs, lenMs);
 
             var playFrac = Math.Clamp(snap.PositionSec / snap.DurationSec, 0.0, 1.0);
-            var torrentBufFrac = _engine.GetBufferedEndFraction(_activeStreamUri, playFrac);
+            var ranges = _engine.GetStreamBufferRanges(_activeStreamUri, playFrac);
             var mpvCacheFrac = Math.Clamp(snap.CacheEndSec / snap.DurationSec, 0.0, 1.0);
-            ViewModel.BufferedFraction = Math.Max(torrentBufFrac, mpvCacheFrac);
+            var verifiedFrac = Math.Max(ranges.VerifiedEnd, mpvCacheFrac);
+            ViewModel.BufferedFraction = verifiedFrac;
+            ViewModel.BufferedProgressFraction = Math.Max(ranges.InProgressEnd, verifiedFrac);
         }
 
         if ((endFile || snap.IsEofReached) && !_eofAnnounced && snap.DurationSec > 0)
@@ -593,6 +626,7 @@ public partial class PlayerWindow : Window
     private void StopPlaybackOnly()
     {
         _uiTimer.Stop();
+        ViewModel.UpdateMidPlaybackBuffering(false, false, 0, 0);
         try
         {
             VideoView.StopPlayback();
