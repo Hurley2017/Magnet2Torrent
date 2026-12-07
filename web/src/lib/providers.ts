@@ -753,7 +753,6 @@ export async function searchStremioProvidersByImdb(
               time: '',
               magnet: buildMagnet(hash, title, trackers),
             });
-            if (items.length >= 35) break;
           }
         }
 

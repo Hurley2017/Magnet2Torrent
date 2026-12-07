@@ -1,6 +1,6 @@
 #define MyAppName "MyTorrent"
 #ifndef MyAppVersion
-  #define MyAppVersion "4.0.0"
+  #define MyAppVersion "4.1.0"
 #endif
 #define MyAppPublisher "Hurley2017"
 #define MyAppURL "https://github.com/Hurley2017/Magnet2Torrent"

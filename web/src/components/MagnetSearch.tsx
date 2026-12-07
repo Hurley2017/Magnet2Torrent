@@ -23,8 +23,127 @@ const MACOS_X64_URL =
   'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-osx-x64.dmg';
 const LINUX_X64_URL =
   'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-linux-x64.AppImage';
-const CLI_INSTALL_COMMAND =
-  'irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex';
+const LINUX_DEB_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-linux-x64.deb';
+const LINUX_SNAP_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-linux-x64.snap';
+const LINUX_TAR_URL =
+  'https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-linux-x64.tar.gz';
+
+type InstallCliOs = 'windows' | 'macos' | 'linux' | 'source';
+
+interface InstallMethodOption {
+  id: string;
+  label: string;
+  title: string;
+  command: string;
+  note?: string;
+  downloadUrl?: string;
+  downloadLabel?: string;
+}
+
+const INSTALL_ENVIRONMENTS: Record<
+  InstallCliOs,
+  { label: string; methods: InstallMethodOption[] }
+> = {
+  windows: {
+    label: 'Windows',
+    methods: [
+      {
+        id: 'ps-iex',
+        label: 'PowerShell (iex)',
+        title: 'Windows PowerShell One-Liner (irm | iex)',
+        command:
+          'irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex',
+        note: 'Downloads and launches the latest Windows x64 Inno Setup installer cleanly.',
+        downloadUrl: WINDOWS_SETUP_URL,
+        downloadLabel: 'Download .exe',
+      },
+      {
+        id: 'scoop',
+        label: 'Scoop',
+        title: 'Windows Scoop Package Manager',
+        command:
+          'scoop bucket add mytorrent https://github.com/Hurley2017/Magnet2Torrent && scoop install mytorrent',
+        note: 'Installs cleanly via bucket/mytorrent.json without UAC prompts and exposes the mytorrent shim.',
+      },
+    ],
+  },
+  macos: {
+    label: 'macOS',
+    methods: [
+      {
+        id: 'brew',
+        label: 'Homebrew (brew)',
+        title: 'macOS Homebrew Cask',
+        command:
+          'brew tap hurley2017/mytorrent https://github.com/Hurley2017/Magnet2Torrent.git && brew install --cask hurley2017/mytorrent/mytorrent',
+        note: 'Supports Apple Silicon (arm64) and Intel (x64) Macs directly via Casks/mytorrent.rb.',
+      },
+      {
+        id: 'mac-curl',
+        label: 'Shell (curl)',
+        title: 'macOS POSIX Shell Installer (No Homebrew required)',
+        command:
+          'curl -fsSL https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.sh | bash',
+        note: 'Auto-detects Apple Silicon / Intel, mounts the latest .dmg, and installs MyTorrent.app into /Applications.',
+      },
+    ],
+  },
+  linux: {
+    label: 'Linux',
+    methods: [
+      {
+        id: 'snap',
+        label: 'Snap',
+        title: 'Linux Snap Store / Package',
+        command: 'sudo snap install mytorrent',
+        note: 'Or install the release .snap directly: curl -fsSL https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-linux-x64.snap -o /tmp/mytorrent.snap && sudo snap install /tmp/mytorrent.snap --dangerous',
+        downloadUrl: LINUX_SNAP_URL,
+        downloadLabel: 'Download .snap',
+      },
+      {
+        id: 'linux-curl',
+        label: 'Shell (curl)',
+        title: 'Universal Linux Installer (Arch / Fedora / Debian / WSLg)',
+        command:
+          'curl -fsSL https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.sh | bash',
+        note: 'No root or snapd needed. Installs AppImage to ~/.local/bin/mytorrent with desktop icon & magnet: protocol support.',
+      },
+      {
+        id: 'deb',
+        label: 'Debian / Ubuntu (.deb)',
+        title: 'Debian, Ubuntu, Linux Mint & Pop!_OS (.deb)',
+        command:
+          'curl -fsSL https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-linux-x64.deb -o /tmp/mytorrent.deb && sudo apt install -y /tmp/mytorrent.deb',
+        downloadUrl: LINUX_DEB_URL,
+        downloadLabel: 'Download .deb',
+      },
+      {
+        id: 'appimage',
+        label: 'AppImage (CLI)',
+        title: 'Portable Linux x64 AppImage',
+        command:
+          'curl -fsSL https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-linux-x64.AppImage -o mytorrent.AppImage && chmod +x mytorrent.AppImage && ./mytorrent.AppImage',
+        downloadUrl: LINUX_X64_URL,
+        downloadLabel: 'Download .AppImage',
+      },
+    ],
+  },
+  source: {
+    label: 'From Source',
+    methods: [
+      {
+        id: 'dotnet',
+        label: '.NET 10 SDK',
+        title: 'Build & Run from Source (Windows · macOS · Linux)',
+        command:
+          'git clone https://github.com/Hurley2017/Magnet2Torrent.git && cd Magnet2Torrent && dotnet run --project desktop/MyTorrent.Desktop',
+        note: 'Requires .NET 10 SDK. Stage native libmpv once with ./desktop/scripts/fetch-libmpv.sh (macOS/Linux) or fetch-libmpv.ps1 (Windows).',
+      },
+    ],
+  },
+};
 
 const QUICK_STARTER_QUERIES = [
   'Big Buck Bunny',
@@ -38,6 +157,7 @@ const HIGH_DEF_REGEX = /\b(2160p|4k|uhd|1080p)\b/i;
 type SortOption = 'best' | 'seeds' | 'size' | 'newest' | 'speed';
 
 interface DetectedPlatform {
+  os: InstallCliOs;
   label: string;
   url: string;
   hint: string;
@@ -45,13 +165,14 @@ interface DetectedPlatform {
 
 function detectClientPlatform(): DetectedPlatform {
   if (typeof navigator === 'undefined') {
-    return { label: 'Download App', url: DESKTOP_RELEASES_URL, hint: 'Windows · macOS · Linux' };
+    return { os: 'windows', label: 'Download App', url: DESKTOP_RELEASES_URL, hint: 'Windows · macOS · Linux' };
   }
   const ua = navigator.userAgent.toLowerCase();
   if (ua.includes('mac')) {
     // Chrome/Safari/Firefox freeze `Intel Mac OS X` in navigator.userAgent on Apple Silicon Macs,
     // so default primary macOS CTA to Apple Silicon and point Intel users to All Platforms.
     return {
+      os: 'macos',
       label: 'Download for Mac',
       url: MACOS_ARM64_URL,
       hint: 'macOS Apple Silicon (.dmg) · Intel in All OS modal',
@@ -59,6 +180,7 @@ function detectClientPlatform(): DetectedPlatform {
   }
   if (ua.includes('win')) {
     return {
+      os: 'windows',
       label: 'Download for Windows',
       url: WINDOWS_SETUP_URL,
       hint: 'Windows x64 Installer (.exe)',
@@ -66,12 +188,14 @@ function detectClientPlatform(): DetectedPlatform {
   }
   if (ua.includes('linux')) {
     return {
+      os: 'linux',
       label: 'Download for Linux',
       url: LINUX_X64_URL,
-      hint: 'Linux x64 (.AppImage)',
+      hint: 'Linux x64 (.AppImage · Snap)',
     };
   }
   return {
+    os: 'windows',
     label: 'Download App',
     url: DESKTOP_RELEASES_URL,
     hint: 'Windows · macOS · Linux',
@@ -420,6 +544,8 @@ export function MagnetSearch() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [launched, setLaunched] = useState<{ title: string; magnet: string } | null>(null);
   const [cliCmdCopied, setCliCmdCopied] = useState(false);
+  const [installCliOs, setInstallCliOs] = useState<InstallCliOs>('windows');
+  const [installMethodId, setInstallMethodId] = useState<string>('ps-iex');
   const [liveStatus, setLiveStatus] = useState('');
 
   // Search parity controls (Sort, Exact Match, HD, Provider, Inline Text Filter, Progressive Reveal)
@@ -431,6 +557,7 @@ export function MagnetSearch() {
   const [visibleCount, setVisibleCount] = useState(20);
 
   const [platformCta, setPlatformCta] = useState<DetectedPlatform>({
+    os: 'windows',
     label: 'Download App',
     url: DESKTOP_RELEASES_URL,
     hint: 'Windows · macOS · Linux',
@@ -448,7 +575,10 @@ export function MagnetSearch() {
   const inlineFilterId = useId();
 
   useEffect(() => {
-    setPlatformCta(detectClientPlatform());
+    const detected = detectClientPlatform();
+    setPlatformCta(detected);
+    setInstallCliOs(detected.os);
+    setInstallMethodId(INSTALL_ENVIRONMENTS[detected.os].methods[0].id);
     const cleanPlatforms = setupDialogLightDismissFallback(platformsDialogRef.current);
     const cleanTerms = setupDialogLightDismissFallback(termsDialogRef.current);
     return () => {
@@ -704,11 +834,15 @@ export function MagnetSearch() {
     }
   }
 
+  const activeEnvMethods = INSTALL_ENVIRONMENTS[installCliOs].methods;
+  const activeInstallMethod =
+    activeEnvMethods.find((m) => m.id === installMethodId) ?? activeEnvMethods[0];
+
   async function handleCopyCliInstall() {
     try {
-      await navigator.clipboard.writeText(CLI_INSTALL_COMMAND);
+      await navigator.clipboard.writeText(activeInstallMethod.command);
       setCliCmdCopied(true);
-      setLiveStatus('Copied PowerShell install command.');
+      setLiveStatus(`Copied ${activeInstallMethod.label} install command.`);
       setTimeout(() => setCliCmdCopied(false), 1800);
     } catch {
       // Fallback: command remains visible for manual copy
@@ -859,7 +993,7 @@ export function MagnetSearch() {
               onClick={() => platformsDialogRef.current?.showModal()}
               className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs font-semibold tracking-wide text-zinc-100 uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:border-zinc-500 hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-red-500"
             >
-              v4.0.0 · All OS
+              v4.1.0 · All OS
             </button>
             <a
               href="https://github.com/Hurley2017/Magnet2Torrent"
@@ -969,30 +1103,89 @@ export function MagnetSearch() {
           </div>
         )}
 
-        {/* Pre-Search Home: v4.0.0 Release Bar + Public-Domain Starters + Index Roster */}
+        {/* Pre-Search Home: Project Description + v4.1.0 Overview + Starters + Index Roster */}
         {!loading && !searchData && (
           <div className="space-y-8">
             <section
-              aria-label="MyTorrent v4.0.0 release highlights"
-              className="flex flex-wrap items-center justify-between gap-3 border border-zinc-800 bg-[#0e0e13] px-4 py-3 text-xs"
+              aria-label="About MyTorrent and v4.1.0 overview"
+              className="border border-zinc-800 bg-[#0e0e13] p-5"
             >
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-                <span className="shrink-0 bg-red-700 px-2 py-0.5 font-mono text-[10px] font-bold tracking-widest text-white uppercase">
-                  Release v4.0.0
-                </span>
-                <p className="text-zinc-200">
-                  Cross-platform <strong className="font-semibold text-white">macOS · Windows · Linux</strong> desktop app with zero-copy GPU{' '}
-                  <strong className="font-semibold text-white">libmpv</strong> player, two-stage stream buffer bar, Downloads inspector &amp; OTA{' '}
-                  <code className="font-mono text-red-300">providers.json</code>.
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="bg-red-700 px-2 py-0.5 font-mono text-[10px] font-bold tracking-widest text-white uppercase">
+                      Release v4.1.0
+                    </span>
+                    <span className="border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-zinc-300 uppercase">
+                      Web Portal + Desktop P2P Client
+                    </span>
+                  </div>
+                  <h2 className="text-base font-bold tracking-tight text-white sm:text-lg">
+                    Search 11 Public Indexes Here — Stream &amp; Download Natively on Any OS
+                  </h2>
+                  <p className="max-w-3xl text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                    <strong className="font-semibold text-white">MyTorrent Web</strong> aggregates real-time search results
+                    across {PROVIDERS.length} public BitTorrent sources directly from Next.js serverless routes, pairs matches
+                    with Cinemeta &amp; TVMaze dossiers, and resolves verified{' '}
+                    <code className="font-mono text-red-300">magnet:?</code> URIs with SSRF allowlist protection — storing zero
+                    media on servers. Need built-in GPU streaming and P2P downloads? Pair it with the open-source{' '}
+                    <strong className="font-semibold text-white">MyTorrent Desktop App</strong> powered by{' '}
+                    <code className="font-mono text-zinc-200">.NET 10</code>,{' '}
+                    <code className="font-mono text-zinc-200">Avalonia 12</code>,{' '}
+                    <code className="font-mono text-zinc-200">MonoTorrent</code>, and zero-copy{' '}
+                    <code className="font-mono text-zinc-200">libmpv</code>.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => platformsDialogRef.current?.showModal()}
+                  className="shrink-0 rounded-md bg-gradient-to-b from-red-600 to-red-700 px-4 py-2 font-mono text-[11px] font-bold tracking-wider text-white uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] transition hover:from-red-500 hover:to-red-600"
+                >
+                  Installers &amp; CLI
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => platformsDialogRef.current?.showModal()}
-                className="shrink-0 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-[11px] font-semibold text-zinc-100 uppercase transition hover:border-red-500 hover:text-white"
-              >
-                Downloads &amp; Features
-              </button>
+
+              <div className="mt-4 grid gap-2.5 border-t border-zinc-800/80 pt-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                <div className="border border-zinc-800 bg-[#121218] p-3">
+                  <div className="font-mono text-[10px] font-bold tracking-wider text-red-400 uppercase">
+                    01 // Concurrent Search
+                  </div>
+                  <p className="mt-1 text-zinc-300">
+                    All hits preserved with Exact-Match partitioning, quality &amp; speed filters, and OTA{' '}
+                    <code className="font-mono text-zinc-200">providers.json</code> hot-reload.
+                  </p>
+                </div>
+                <div className="border border-zinc-800 bg-[#121218] p-3">
+                  <div className="font-mono text-[10px] font-bold tracking-wider text-red-400 uppercase">
+                    02 // GPU libmpv Player
+                  </div>
+                  <p className="mt-1 text-zinc-300">
+                    Hardware-accelerated OpenGL playback with two-stage buffer bar, episode playlist drawer, and live Save to Downloads.
+                  </p>
+                </div>
+                <div className="border border-zinc-800 bg-[#121218] p-3">
+                  <div className="font-mono text-[10px] font-bold tracking-wider text-red-400 uppercase">
+                    03 // Full P2P Inspector
+                  </div>
+                  <p className="mt-1 text-zinc-300">
+                    Per-file priority checkboxes with live recalculated ETA, Peer Map, Trackers re-announce, and OS magnet IPC.
+                  </p>
+                </div>
+                <div className="border border-zinc-800 bg-[#121218] p-3">
+                  <div className="font-mono text-[10px] font-bold tracking-wider text-red-400 uppercase">
+                    04 // Every Environment
+                  </div>
+                  <p className="mt-1 text-zinc-300">
+                    Install in seconds via <code className="font-mono text-zinc-200">iex</code>,{' '}
+                    <code className="font-mono text-zinc-200">scoop</code>,{' '}
+                    <code className="font-mono text-zinc-200">brew</code>,{' '}
+                    <code className="font-mono text-zinc-200">snap</code>,{' '}
+                    <code className="font-mono text-zinc-200">.deb</code>, <code className="font-mono text-zinc-200">curl</code>, or{' '}
+                    <code className="font-mono text-zinc-200">dotnet</code>.
+                  </p>
+                </div>
+              </div>
             </section>
 
             <section aria-label="Public-domain starter queries" className="space-y-2.5">
@@ -1387,7 +1580,7 @@ export function MagnetSearch() {
         <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-5 py-3.5">
           <div>
             <span className="font-mono text-[10px] font-bold tracking-widest text-red-400 uppercase">
-              Desktop v4.0.0
+              Desktop v4.1.0
             </span>
             <h1 id="platforms-dialog-title" className="text-lg font-bold text-white">
               MyTorrent Cross-Platform App
@@ -1469,24 +1662,103 @@ export function MagnetSearch() {
               <span>Linux (x64)</span>
               <span className="text-zinc-400">.AppImage</span>
             </a>
+            <a
+              href={LINUX_DEB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 font-mono text-xs font-semibold text-white transition hover:border-red-500"
+            >
+              <span>Debian / Ubuntu</span>
+              <span className="text-zinc-400">.deb</span>
+            </a>
+            <a
+              href={LINUX_TAR_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 font-mono text-xs font-semibold text-white transition hover:border-red-500"
+            >
+              <span>Linux Portable</span>
+              <span className="text-zinc-400">.tar.gz</span>
+            </a>
           </div>
 
-          <div className="flex flex-col gap-2 border border-zinc-800 bg-zinc-950 p-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
+          <div className="space-y-3 border border-zinc-800 bg-zinc-950 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-mono text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
-                Windows PowerShell One-Liner
+                {activeInstallMethod.title}
               </div>
-              <code className="mt-1 block overflow-x-auto font-mono text-[11px] text-white whitespace-nowrap">
-                {CLI_INSTALL_COMMAND}
-              </code>
+              <div className="inline-flex flex-wrap rounded border border-zinc-800 bg-zinc-900 p-0.5 font-mono text-[10px] uppercase">
+                {(['windows', 'macos', 'linux', 'source'] as InstallCliOs[]).map((osKey) => (
+                  <button
+                    key={osKey}
+                    type="button"
+                    onClick={() => {
+                      setInstallCliOs(osKey);
+                      setInstallMethodId(INSTALL_ENVIRONMENTS[osKey].methods[0].id);
+                      setCliCmdCopied(false);
+                    }}
+                    className={`rounded px-2 py-0.5 font-semibold transition ${
+                      installCliOs === osKey
+                        ? 'bg-red-700 text-white'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {INSTALL_ENVIRONMENTS[osKey].label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={handleCopyCliInstall}
-              className="min-h-[36px] shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider text-white uppercase transition hover:border-red-600 hover:bg-zinc-800"
-            >
-              {cliCmdCopied ? 'Copied ✓' : 'Copy'}
-            </button>
+
+            {activeEnvMethods.length > 1 && (
+              <div className="flex flex-wrap gap-1.5">
+                {activeEnvMethods.map((method) => (
+                  <button
+                    key={method.id}
+                    type="button"
+                    onClick={() => {
+                      setInstallMethodId(method.id);
+                      setCliCmdCopied(false);
+                    }}
+                    className={`rounded border px-2.5 py-1 font-mono text-[10px] font-semibold transition ${
+                      activeInstallMethod.id === method.id
+                        ? 'border-red-500 bg-red-950/60 text-white'
+                        : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600 hover:text-white'
+                    }`}
+                  >
+                    {method.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <code className="min-w-0 flex-1 overflow-x-auto rounded border border-zinc-900 bg-[#0a0a0d] px-2.5 py-2 font-mono text-[11px] text-white whitespace-nowrap">
+                {activeInstallMethod.command}
+              </code>
+              <button
+                type="button"
+                onClick={handleCopyCliInstall}
+                className="min-h-[36px] shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider text-white uppercase transition hover:border-red-600 hover:bg-zinc-800"
+              >
+                {cliCmdCopied ? 'Copied ✓' : 'Copy'}
+              </button>
+            </div>
+
+            {(activeInstallMethod.note || activeInstallMethod.downloadUrl) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-900 pt-2 font-mono text-[10px] text-zinc-400">
+                <span className="min-w-0 flex-1 leading-relaxed">{activeInstallMethod.note}</span>
+                {activeInstallMethod.downloadUrl && (
+                  <a
+                    href={activeInstallMethod.downloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 text-red-400 underline underline-offset-2 hover:text-red-300"
+                  >
+                    {activeInstallMethod.downloadLabel ?? 'Direct Download'}
+                  </a>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-between border-t border-zinc-800 pt-3 font-mono text-[11px] text-zinc-400">

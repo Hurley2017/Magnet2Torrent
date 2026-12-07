@@ -314,7 +314,7 @@ export function partitionAndSortResults(
   media: MediaMetadata | null
 ): TorrentResult[] {
   if (!media) {
-    return sortedBySeeds.slice(0, 60);
+    return [...sortedBySeeds];
   }
 
   const matched: TorrentResult[] = [];
@@ -332,9 +332,5 @@ export function partitionAndSortResults(
   matched.sort((a, b) => b.seeds - a.seeds);
   rest.sort((a, b) => b.seeds - a.seeds);
 
-  const topMatched = matched.slice(0, 45);
-  const remainingSlots = Math.max(20, 70 - topMatched.length);
-  const topRest = rest.slice(0, remainingSlots);
-
-  return [...topMatched, ...topRest];
+  return [...matched, ...rest];
 }

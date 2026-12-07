@@ -89,8 +89,8 @@ public sealed partial class SearchViewModel : ObservableObject
         FilterHighDefOnly ||
         !string.IsNullOrWhiteSpace(ResultFilterText) ||
         !string.Equals(SelectedProviderFilter, "All", StringComparison.OrdinalIgnoreCase);
-    public bool CanExpandResults => !ShowAllResults && TotalFilteredCount > 100;
-    public string ExpandResultsLabel => $"Show all {TotalFilteredCount} results (currently showing top 100)";
+    public bool CanExpandResults => false;
+    public string ExpandResultsLabel => string.Empty;
     public bool CanRefreshSearch => HasSearched && !IsSearching && !string.IsNullOrWhiteSpace(Query);
 
     public SearchViewModel(
@@ -519,7 +519,7 @@ public sealed partial class SearchViewModel : ObservableObject
         UpdateSourceStatusSummary(response.ProviderStats.Count);
 
         var okCount = response.ProviderStats.Count(s => s.Status == "ok");
-        StatusSummary = $"{FilteredResults.Count} of {TotalFilteredCount} matched ({response.TotalRawHits} raw) from {okCount}/{response.ProviderStats.Count} sources in {response.DurationMs / 1000.0:0.1}s";
+        StatusSummary = $"{TotalFilteredCount} results ({response.TotalRawHits} raw hits) from {okCount}/{response.ProviderStats.Count} sources in {response.DurationMs / 1000.0:0.1}s";
     }
 
     private void UpdateSourceStatusSummary(int total)
@@ -576,12 +576,11 @@ public sealed partial class SearchViewModel : ObservableObject
 
         var allFiltered = seq.ToList();
         TotalFilteredCount = allFiltered.Count;
-        var materialized = ShowAllResults ? allFiltered : allFiltered.Take(100).ToList();
-        for (var i = 0; i < materialized.Count; i++)
-            materialized[i].RankText = (i + 1).ToString("00");
+        for (var i = 0; i < allFiltered.Count; i++)
+            allFiltered[i].RankText = (i + 1).ToString("00");
 
         // Replace with a fresh collection so virtualized ListBox containers always bind fresh RankText values
-        FilteredResults = new ObservableCollection<TorrentResult>(materialized);
+        FilteredResults = new ObservableCollection<TorrentResult>(allFiltered);
         OnPropertyChanged(nameof(HasActiveFilters));
         OnPropertyChanged(nameof(CanExpandResults));
         OnPropertyChanged(nameof(ExpandResultsLabel));

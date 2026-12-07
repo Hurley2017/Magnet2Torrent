@@ -569,4 +569,63 @@ public class PlayerAndPlatformTests
     {
         Assert.Equal(expected, ProviderConfigManager.IsPrivateOrLoopbackAddress(System.Net.IPAddress.Parse(ip)));
     }
+
+    [Fact]
+    public async Task SearchViewModel_DisplaysAllHitsWithout100ItemCap()
+    {
+        var tempAppData = Path.Combine(Path.GetTempPath(), $"m2t-searchvm-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempAppData);
+        var settingsSvc = new SettingsService(tempAppData);
+        var settings = settingsSvc.Load();
+        var cfgMgr = new ProviderConfigManager(tempAppData);
+
+        var tpbPayload = System.Text.Json.JsonSerializer.Serialize(Enumerable.Range(0, 130).Select(i => new
+        {
+            id = (i + 1).ToString(),
+            name = $"Big Buck Bunny 2008 1080p Release {i}",
+            info_hash = $"{i + 1:x40}",
+            size = "1073741824",
+            seeders = (500 - i).ToString(),
+            leechers = "10",
+            added = "1700000000"
+        }));
+
+        using var http = new HttpClient(new StubHttpHandler(req =>
+        {
+            var body = req.RequestUri?.Host.Contains("apibay.org", StringComparison.OrdinalIgnoreCase) == true
+                ? tpbPayload
+                : "{}";
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
+            };
+        }));
+
+        var searchSvc = new SearchService(cfgMgr, http);
+        var engine = new TorrentEngineService(settingsSvc);
+        await engine.InitializeAsync();
+
+        try
+        {
+            var host = new FakePlatformHost();
+            var shell = new MainShellViewModel(settingsSvc, settings, cfgMgr, searchSvc, engine, host);
+            shell.SearchVm.Query = "Big Buck Bunny";
+            await shell.SearchVm.SearchCommand.ExecuteAsync(null);
+
+            Assert.Equal(130, shell.SearchVm.TotalFilteredCount);
+            Assert.Equal(130, shell.SearchVm.FilteredResults.Count);
+            Assert.False(shell.SearchVm.CanExpandResults);
+        }
+        finally
+        {
+            await engine.DisposeAsync();
+            try { Directory.Delete(tempAppData, recursive: true); } catch { }
+        }
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
+    }
 }

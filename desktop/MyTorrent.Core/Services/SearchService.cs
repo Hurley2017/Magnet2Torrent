@@ -1103,7 +1103,7 @@ public sealed partial class SearchService
             ApplySpeedEstimate(item);
 
         if (media == null)
-            return sortedBySeeds.Take(60).ToList();
+            return sortedBySeeds.ToList();
 
         var matched = new List<TorrentResult>();
         var rest = new List<TorrentResult>();
@@ -1126,10 +1126,8 @@ public sealed partial class SearchService
         matched.Sort((a, b) => b.Seeds.CompareTo(a.Seeds));
         rest.Sort((a, b) => b.Seeds.CompareTo(a.Seeds));
 
-        var topMatched = matched.Take(45).ToList();
-        var remaining = Math.Max(20, 70 - topMatched.Count);
-        topMatched.AddRange(rest.Take(remaining));
-        return topMatched;
+        matched.AddRange(rest);
+        return matched;
     }
 
     // ─── Unified & Progressive Search + Bounded TTL Cache ────────────────────
@@ -1437,8 +1435,6 @@ public sealed partial class SearchService
                 Time = string.Empty,
                 Magnet = BuildMagnet(hash, title, mergedTrackers)
             });
-
-            if (results.Count >= 35) break;
         }
 
         return results;

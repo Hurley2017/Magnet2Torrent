@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 4.0.0)'
+        description: 'Release version (e.g. 4.1.0)'
         required: false
-        default: '4.0.0'
+        default: '4.1.0'
 
 permissions:
   contents: write
@@ -54,7 +54,7 @@ jobs:
         run: |
           $v = "${{ github.ref_name }}".TrimStart('v')
           if (-not $v -or $v -eq "main") { $v = "${{ github.event.inputs.version }}" }
-          if (-not $v) { $v = "4.0.0" }
+          if (-not $v) { $v = "4.1.0" }
           echo "version=$v" >> $env:GITHUB_OUTPUT
       - name: Fetch Windows libmpv-2.dll
         shell: pwsh
@@ -90,7 +90,7 @@ jobs:
         run: |
           V="${GITHUB_REF_NAME#v}"
           if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
-          if [ -z "$V" ]; then V="4.0.0"; fi
+          if [ -z "$V" ]; then V="4.1.0"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
       - name: Fetch macOS libmpv (${{ matrix.rid }})
         run: ./desktop/scripts/fetch-libmpv.sh ${{ matrix.rid }}
@@ -107,7 +107,7 @@ jobs:
           mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" dist
           cp -R "$PUB_DIR/"* "$APP_DIR/Contents/MacOS/"
           chmod +x "$APP_DIR/Contents/MacOS/MyTorrent"
-          sed "s/<string>4.0.0<\/string>/<string>${VER}<\/string>/g" desktop/packaging/macos/Info.plist > "$APP_DIR/Contents/Info.plist"
+          sed -E "s|<string>[0-9]+\.[0-9]+\.[0-9]+</string>|<string>${VER}</string>|g" desktop/packaging/macos/Info.plist > "$APP_DIR/Contents/Info.plist"
           cp desktop/MyTorrent.Desktop/Assets/icon.png "$APP_DIR/Contents/Resources/icon.png"
           hdiutil create -volname "MyTorrent ${VER}" -srcfolder "$APP_DIR" -ov -format UDZO "dist/MyTorrent-${VER}-${{ matrix.rid }}.dmg"
       - uses: actions/upload-artifact@v4
@@ -129,7 +129,7 @@ jobs:
         run: |
           V="${GITHUB_REF_NAME#v}"
           if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
-          if [ -z "$V" ]; then V="4.0.0"; fi
+          if [ -z "$V" ]; then V="4.1.0"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
       - name: Stage bundled libmpv.so.2 + dependencies (linux-x64)
         run: |
@@ -176,17 +176,84 @@ jobs:
           chmod +x /tmp/appimagetool
           ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run "$APPDIR" "dist/MyTorrent-${VER}-linux-x64.AppImage"
           test -f "dist/MyTorrent-${VER}-linux-x64.AppImage"
+
+          # Build Debian/Ubuntu .deb package
+          DEB_ROOT="dist/mytorrent_${VER}_amd64"
+          mkdir -p "$DEB_ROOT/DEBIAN" "$DEB_ROOT/opt/mytorrent" "$DEB_ROOT/usr/bin" \
+                   "$DEB_ROOT/usr/share/applications" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps"
+          cp -R "$PUB_DIR/"* "$DEB_ROOT/opt/mytorrent/"
+          chmod +x "$DEB_ROOT/opt/mytorrent/MyTorrent"
+          ln -s /opt/mytorrent/MyTorrent "$DEB_ROOT/usr/bin/mytorrent"
+          sed 's|^Exec=.*|Exec=/usr/bin/mytorrent %U|' desktop/packaging/linux/mytorrent.desktop \
+            > "$DEB_ROOT/usr/share/applications/mytorrent.desktop"
+          cp desktop/MyTorrent.Desktop/Assets/icon.png "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/mytorrent.png"
+          cat <<EOF > "$DEB_ROOT/DEBIAN/control"
+          Package: mytorrent
+          Version: ${VER}
+          Section: net
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Hurley2017 <https://github.com/Hurley2017/Magnet2Torrent>
+          Depends: libc6, libfontconfig1, libx11-6, libice6, libsm6, libgl1
+          Homepage: https://magnet2torrent-iota.vercel.app/
+          Description: Cross-platform BitTorrent search, GPU video streamer, and download client
+           Built with .NET 10, Avalonia 12, MonoTorrent, and GPU-composited libmpv.
+          EOF
+          dpkg-deb --build --root-owner-group "$DEB_ROOT" "dist/MyTorrent-${VER}-linux-x64.deb"
+          test -f "dist/MyTorrent-${VER}-linux-x64.deb"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-x64
           path: |
             dist/MyTorrent-*-linux-x64.tar.gz
             dist/MyTorrent-*-linux-x64.AppImage
+            dist/MyTorrent-*-linux-x64.deb
+
+  package-snap:
+    name: Build Linux Snap (amd64)
+    needs: package-linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Determine version
+        id: ver
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
+          if [ -z "$V" ]; then V="4.1.0"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x64
+          path: dist
+      - name: Stage Snap payload & version
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          rm -rf snap/local
+          mkdir -p snap/local/tmp
+          tar -xzf "dist/MyTorrent-${VER}-linux-x64.tar.gz" -C snap/local/tmp
+          mv "snap/local/tmp/MyTorrent-${VER}-linux-x64" snap/local/payload
+          rm -rf snap/local/tmp
+          sed -i "s/^version: \".*\"/version: \"${VER}\"/" snap/snapcraft.yaml
+      - name: Build Snap package
+        id: snap
+        uses: snapcore/action-build@v1
+        with:
+          build-info: true
+      - name: Stage versioned Snap artifact
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          cp "${{ steps.snap.outputs.snap }}" "dist/MyTorrent-${VER}-linux-x64.snap"
+          test -f "dist/MyTorrent-${VER}-linux-x64.snap"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-snap
+          path: dist/MyTorrent-*-linux-x64.snap
 
   publish-release:
     name: Create GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [package-windows, package-macos, package-linux]
+    needs: [package-windows, package-macos, package-linux, package-snap]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -206,3 +273,46 @@ jobs:
         with:
           generate_release_notes: true
           files: release-artifacts/*
+      - name: Publish Snap to Snap Store (if configured)
+        if: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+        uses: snapcore/action-publish@v1
+        with:
+          snap: release-artifacts/MyTorrent-linux-x64.snap
+          release: stable
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: repo-main
+      - name: Update Homebrew Cask, Scoop & Snap manifests on main
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          ARM_SHA=$(sha256sum "release-artifacts/MyTorrent-${VER}-osx-arm64.dmg" | awk '{print $1}')
+          X64_SHA=$(sha256sum "release-artifacts/MyTorrent-${VER}-osx-x64.dmg" | awk '{print $1}')
+          WIN_SHA=$(sha256sum "release-artifacts/MyTorrent-Setup-${VER}-win-x64.exe" | awk '{print $1}')
+          cd repo-main
+          sed -i \
+            -e "s/^  version \".*\"/  version \"${VER}\"/" \
+            -e "s/^  sha256 arm:   \"[a-f0-9]*\"/  sha256 arm:   \"${ARM_SHA}\"/" \
+            -e "s/^         intel: \"[a-f0-9]*\"/         intel: \"${X64_SHA}\"/" \
+            Casks/mytorrent.rb
+          sed -i "s/^version: \".*\"/version: \"${VER}\"/" snap/snapcraft.yaml
+          VER="$VER" WIN_SHA="$WIN_SHA" python3 - <<'PY'
+          import json, os, pathlib
+          p = pathlib.Path("bucket/mytorrent.json")
+          data = json.loads(p.read_text(encoding="utf-8"))
+          ver = os.environ["VER"]
+          data["version"] = ver
+          data["architecture"]["64bit"]["url"] = (
+              f"https://github.com/Hurley2017/Magnet2Torrent/releases/download/v{ver}/MyTorrent-Setup-{ver}-win-x64.exe"
+          )
+          data["architecture"]["64bit"]["hash"] = os.environ["WIN_SHA"]
+          p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          PY
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "chore: bump Homebrew, Scoop, and Snap manifests to v${VER} [skip ci]"
+            git push origin main || echo "::warning::Could not push package manifest bump to main automatically."
+          fi

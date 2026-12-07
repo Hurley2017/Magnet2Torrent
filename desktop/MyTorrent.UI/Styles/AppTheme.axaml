@@ -1,5 +1,11 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:chrome="clr-namespace:Avalonia.Controls.Chrome;assembly=Avalonia.Controls">
+  <!-- Hide Avalonia's drawn title text overlay when TitleBarDecorations excludes Title -->
+  <Style Selector="chrome|WindowDrawnDecorations:not(:has-title) /template/ Panel#PART_TitleTextPanel">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
 
 namespace MyTorrent.Desktop.Platform;
 
@@ -137,6 +138,13 @@ public sealed class WindowsPlatformIntegration : IPlatformIntegration
         ];
         window.ExtendClientAreaToDecorationsHint = true;
         window.ExtendClientAreaTitleBarHeightHint = 38;
+        // Comply with Windows 10/11 standard chrome: Minimize, Maximize/Restore (Snap Layouts), Close only
+        // (no macOS-style FullScreen caption button and no duplicate window Title overlay over the sidebar logo).
+        WindowDrawnDecorations.SetTitleBarDecorations(
+            window,
+            TitleBarDecorations.MinimizeButton |
+            TitleBarDecorations.MaximizeButton |
+            TitleBarDecorations.CloseButton);
     }
 
     public void ConfigureNativeMenu(Application app, NativeMenuActions actions)

@@ -70,6 +70,55 @@ public class CoreServicesTests
     }
 
     [Fact]
+    public void PartitionAndSortResults_ReturnsAllResultsWithoutCap()
+    {
+        var media = new MediaMetadata
+        {
+            Type = "movie",
+            Name = "Inception",
+            Year = "2010"
+        };
+
+        var input = new List<TorrentResult>();
+        for (var i = 0; i < 150; i++)
+        {
+            var isMatch = i % 2 == 0;
+            input.Add(new TorrentResult
+            {
+                Id = $"id-{i}",
+                Title = isMatch
+                    ? $"Inception 2010 1080p Release {i}"
+                    : $"Inception Soundtrack Collection {i}",
+                Seeds = 1000 - i,
+                Provider = i % 3 == 0 ? "TPB" : i % 3 == 1 ? "Knaben" : "1337x"
+            });
+        }
+
+        var ordered = SearchService.PartitionAndSortResults(input, media);
+        Assert.Equal(150, ordered.Count);
+        Assert.Equal(75, ordered.Count(r => r.IsExactMatch));
+        Assert.True(ordered.Take(75).All(r => r.IsExactMatch));
+        Assert.True(ordered.Skip(75).All(r => !r.IsExactMatch));
+
+        var unannotated = SearchService.PartitionAndSortResults(input, media: null);
+        Assert.Equal(150, unannotated.Count);
+    }
+
+    [Fact]
+    public void ParseTorrentioStreamsJson_ReturnsAllStreamsWithout35Cap()
+    {
+        var streams = Enumerable.Range(0, 50).Select(i => new
+        {
+            infoHash = $"{i + 1:x40}",
+            title = $"Big.Buck.Bunny.2008.1080p.Release.{i}\n👤 {100 - i} 💾 1.5 GB"
+        });
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(new { streams }));
+
+        var parsed = SearchService.ParseTorrentioStreamsJson(doc.RootElement);
+        Assert.Equal(50, parsed.Count);
+    }
+
+    [Fact]
     public void SearchNavigationHistory_BackPreservesMatchingQueryAndResults()
     {
         var history = new SearchNavigationHistory();

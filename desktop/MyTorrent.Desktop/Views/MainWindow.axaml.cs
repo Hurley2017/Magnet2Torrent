@@ -48,15 +48,23 @@ public partial class MainWindow : Window
 
     private void OnTitleBarDragCheck(object? sender, PointerPressedEventArgs e)
     {
-        // Only drag from non-interactive chrome in the top 36px strip
+        if (e.Handled) return;
+        // Drag/double-click maximize only from non-interactive chrome in the top 38px strip
         var pt = e.GetCurrentPoint(this);
-        if (!pt.Properties.IsLeftButtonPressed || pt.Position.Y > 36) return;
+        if (!pt.Properties.IsLeftButtonPressed || pt.Position.Y > 38) return;
 
         if (e.Source is Visual src)
         {
             var isInteractive = src.GetVisualAncestors().Append(src).Any(v =>
                 v is Button or TextBox or ComboBox or CheckBox or NumericUpDown or ScrollBar or ListBoxItem);
             if (isInteractive) return;
+        }
+
+        if (e.ClickCount >= 2 && CanMaximize)
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            e.Handled = true;
+            return;
         }
 
         BeginMoveDrag(e);

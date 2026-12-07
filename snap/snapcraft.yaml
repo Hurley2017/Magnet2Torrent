@@ -1,0 +1,61 @@
+name: mytorrent
+base: core24
+version: "4.1.0"
+summary: Cross-platform BitTorrent search, GPU streamer, and download client
+description: |
+  MyTorrent is a fast cross-platform BitTorrent search client, zero-copy GPU
+  libmpv video streamer, and MonoTorrent download manager.
+
+  Intended strictly for legal, open-source, and public-domain P2P transfers.
+license: MIT
+grade: stable
+confinement: strict
+
+platforms:
+  amd64:
+
+apps:
+  mytorrent:
+    command: usr/bin/MyTorrent
+    extensions: [gnome]
+    desktop: usr/share/applications/mytorrent.desktop
+    environment:
+      LD_LIBRARY_PATH: "$SNAP/usr/lib:$SNAP/usr/bin/libmpv/linux-x64:${LD_LIBRARY_PATH:-}"
+    plugs:
+      - home
+      - removable-media
+      - network
+      - network-bind
+      - opengl
+      - audio-playback
+      - wayland
+      - x11
+
+parts:
+  mytorrent:
+    plugin: nil
+    source: .
+    override-build: |
+      PAYLOAD_DIR="$CRAFT_PART_SRC/snap/local/payload"
+      if [ ! -x "$PAYLOAD_DIR/MyTorrent" ]; then
+        echo "Expected staged self-contained linux-x64 payload at $PAYLOAD_DIR" >&2
+        exit 1
+      fi
+
+      mkdir -p \
+        "$CRAFT_PART_INSTALL/usr/bin" \
+        "$CRAFT_PART_INSTALL/usr/share/applications" \
+        "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/256x256/apps"
+
+      cp -a "$PAYLOAD_DIR/." "$CRAFT_PART_INSTALL/usr/bin/"
+      rm -f \
+        "$CRAFT_PART_INSTALL/usr/bin/mytorrent.desktop" \
+        "$CRAFT_PART_INSTALL/usr/bin/mytorrent.png"
+      chmod +x "$CRAFT_PART_INSTALL/usr/bin/MyTorrent"
+
+      sed -e 's|^Exec=.*|Exec=mytorrent %U|' \
+          -e 's|^Icon=.*|Icon=/usr/share/icons/hicolor/256x256/apps/mytorrent.png|' \
+          "$CRAFT_PART_SRC/desktop/packaging/linux/mytorrent.desktop" \
+          > "$CRAFT_PART_INSTALL/usr/share/applications/mytorrent.desktop"
+      cp "$CRAFT_PART_SRC/desktop/MyTorrent.Desktop/Assets/icon.png" \
+        "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/256x256/apps/mytorrent.png"

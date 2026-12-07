@@ -7,11 +7,10 @@
 A fast, lightweight **cross-platform desktop BitTorrent search, zero-copy GPU video streamer, and download client** (`desktop/`) for **macOS, Windows, and Linux**, paired with a Next.js **Web search portal** (`web/`) powered by a shared, OTA-updatable `providers.json` catalog.
 
 > [!TIP]
-> ### ✨ What's New in v4.0.0
-> - **Cross-Platform Avalonia 12 + ShadUI Desktop App**: Native builds for **macOS (Apple Silicon & Intel)**, **Windows x64**, and **Linux x64** (`.AppImage` & `.tar.gz`), alongside dark/light/system themes and global drag-and-drop.
-> - **Zero-Copy GPU `libmpv` Stream Player**: Single-window OpenGL playback with **two-stage stream buffer bar** (verified consumable vs. in-progress chunks), **debounced mid-playback loader**, hover seek preview, cursor auto-hide, MKV tail-seek priority, shortcut cheatsheet (`H`/`?`), and live **Save to Downloads**.
-> - **Upgraded Downloads Inspector**: Status filter pills (`All` / `Active` / `Completed` / `Paused`), **Clear Completed**, per-file priority checkboxes (dynamically recalculating size, progress & ETA), live **Peer Map**, and **Trackers** tab with re-announce.
-> - **11 Declarative Sources & OTA `providers.json` (`v1.1.0`)**: Adds **YTS** and IMDb-backed **Torrentio** + non-intrusive user-confirmed hot-reload with strict SSRF, DNS/redirect, and SHA-256 binary verification hardening.
+> ### ✨ What's New in v4.1.0
+> - **Windows 10/11 Standard Chrome & Title Overlay Fix**: Removed Avalonia's overlapping drawn title label and duplicate fullscreen button cleanly on Windows, keeping standard Minimize, Maximize/Restore (double-click + Snap Layouts), and Close controls.
+> - **Unlimited Search Hits (Desktop & Web)**: Removed artificial result limits (60 / 45 / 35 / 100 caps) so every query surfaces all available hits across sources.
+> - **Multi-Environment Installers & Packaging**: Added **Homebrew Cask** (`brew`), **Snap** (`snap`), **Scoop** (`bucket/mytorrent.json`), **Debian/Ubuntu** (`.deb`), **macOS/Linux Shell** (`curl | bash`), and an enriched Web overview + CLI selector.
 
 ---
 
@@ -48,15 +47,37 @@ Built with **.NET 10**, **Avalonia 12 + ShadUI**, **MonoTorrent**, and GPU-compo
 ### Download & Install
 
 Download the installer or package for your OS from [GitHub Releases](https://github.com/Hurley2017/Magnet2Torrent/releases) (or use the versionless `releases/latest/download/` links on the web portal):
-- **macOS (Apple Silicon)**: `MyTorrent-4.0.0-osx-arm64.dmg` (`MyTorrent-osx-arm64.dmg`)
-- **macOS (Intel)**: `MyTorrent-4.0.0-osx-x64.dmg` (`MyTorrent-osx-x64.dmg`)
-- **Windows (x64)**: `MyTorrent-Setup-4.0.0-win-x64.exe` (`MyTorrent-Setup-win-x64.exe`)
-- **Linux (x64)**: `MyTorrent-4.0.0-linux-x64.AppImage` or `MyTorrent-4.0.0-linux-x64.tar.gz`
+- **macOS (Apple Silicon)**: `MyTorrent-4.1.0-osx-arm64.dmg` (`MyTorrent-osx-arm64.dmg`)
+- **macOS (Intel)**: `MyTorrent-4.1.0-osx-x64.dmg` (`MyTorrent-osx-x64.dmg`)
+- **Windows (x64)**: `MyTorrent-Setup-4.1.0-win-x64.exe` (`MyTorrent-Setup-win-x64.exe`)
+- **Linux (x64)**: `MyTorrent-4.1.0-linux-x64.AppImage`, `MyTorrent-4.1.0-linux-x64.deb`, `MyTorrent-4.1.0-linux-x64.snap`, or `MyTorrent-4.1.0-linux-x64.tar.gz`
 
-**Windows PowerShell Quick Install (`iex`):**
-```powershell
-irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex
-```
+**Install by Environment:**
+- **Windows — PowerShell (`irm | iex`):**
+  ```powershell
+  irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1 | iex
+  ```
+- **Windows — Scoop (`bucket/mytorrent.json`):**
+  ```powershell
+  scoop bucket add mytorrent https://github.com/Hurley2017/Magnet2Torrent && scoop install mytorrent
+  ```
+- **macOS — Homebrew Cask (`brew`):**
+  ```bash
+  brew tap hurley2017/mytorrent https://github.com/Hurley2017/Magnet2Torrent.git && brew install --cask hurley2017/mytorrent/mytorrent
+  ```
+- **macOS & Linux — Universal Shell (`curl | bash`):**
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.sh | bash
+  ```
+- **Linux — Snap (`snap`):**
+  ```bash
+  sudo snap install mytorrent
+  ```
+  *(Or install the release package directly: `curl -fsSL https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-linux-x64.snap -o /tmp/mytorrent.snap && sudo snap install /tmp/mytorrent.snap --dangerous`.)*
+- **Linux — Debian / Ubuntu (`apt` / `.deb`):**
+  ```bash
+  curl -fsSL https://github.com/Hurley2017/Magnet2Torrent/releases/latest/download/MyTorrent-linux-x64.deb -o /tmp/mytorrent.deb && sudo apt install -y /tmp/mytorrent.deb
+  ```
 
 ### Build & Run from Source
 
@@ -66,7 +87,7 @@ irm https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/install.ps1
 # pwsh -File desktop/scripts/fetch-libmpv.ps1   # Windows (win-x64)
 # sudo apt install libmpv2 patchelf && ./desktop/scripts/fetch-libmpv.sh linux-x64  # Linux (x64)
 
-# 2. Run all 57 xUnit tests & launch locally
+# 2. Run xUnit tests & launch locally
 dotnet test desktop/MyTorrent.Desktop.sln -c Release
 dotnet run --project desktop/MyTorrent.Desktop
 ```
@@ -95,7 +116,7 @@ The Web portal ([magnet2torrent-iota.vercel.app](https://magnet2torrent-iota.ver
 - **Desktop-Parity Filtering & Sorting**: Sort by Best Match, Seeds, Size, Newest, or Speed; filter by Exact Match, 4K/1080p, provider, or inline keyword
 - **Automatic Movie & Series Dossiers**: Fetches poster artwork, IMDb rating, runtime, genres, cast, and expandable synopsis
 - **On-Demand Magnet Resolution** (`/api/magnet`) with SSRF allowlist protection
-- **OS-Aware Desktop Downloads** in header + native modal for all platforms & PowerShell installer
+- **OS-Aware Desktop Downloads** in header + native modal for all platforms & PowerShell / Homebrew / Snap CLI installers
 
 ```bash
 cd web

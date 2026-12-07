@@ -376,7 +376,7 @@
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="models:TorrentResult">
               <Border Classes="result-card" Padding="14,12" HorizontalAlignment="Stretch">
-                <Grid ColumnDefinitions="34,*,Auto">
+                <Grid ColumnDefinitions="38,*,Auto">
                   <!-- Rank -->
                   <TextBlock Grid.Column="0" Text="{Binding RankText}"
                              Classes="mono-stat" FontSize="12" FontWeight="SemiBold"

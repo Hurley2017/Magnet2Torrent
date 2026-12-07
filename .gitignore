@@ -30,6 +30,10 @@ build/
 .vercel/
 *.zip
 *.tar.gz
+*.snap
 
 # Downloaded native libmpv runtimes (fetched automatically by desktop/scripts/fetch-libmpv.*)
 desktop/MyTorrent.Desktop/native/
+
+# Temporary staged Snap payload (populated by CI during Snap build)
+snap/local/

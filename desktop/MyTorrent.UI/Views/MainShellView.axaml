@@ -148,7 +148,7 @@
       </Border>
 
       <!-- Right Main Workspace -->
-      <Grid Grid.Column="1" RowDefinitions="Auto,*">
+      <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="{Binding WorkspaceTopMargin}">
         <!-- Top OTA Provider Update Banner (User-Confirmed Download & Hot-Reload) -->
         <Border Grid.Row="0"
                 IsVisible="{Binding IsProviderUpdateBannerVisible}"
@@ -180,7 +180,7 @@
         </Border>
 
         <!-- Active Tab Content -->
-        <Panel Grid.Row="1" Margin="{Binding WorkspaceTopMargin}">
+        <Panel Grid.Row="1">
           <views:SearchView x:Name="SearchViewControl" DataContext="{Binding SearchVm}" IsVisible="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).IsSearchTab}" />
           <views:DownloadsView DataContext="{Binding DownloadsVm}" IsVisible="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).IsDownloadsTab}" />
           <views:SettingsView DataContext="{Binding SettingsVm}" IsVisible="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).IsSettingsTab}" />
