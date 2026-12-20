@@ -98,8 +98,8 @@ public sealed class SettingsService
                 {
                     if (string.IsNullOrWhiteSpace(loaded.DownloadDirectory))
                         loaded.DownloadDirectory = GetDefaultDownloadDirectory();
-                    if (string.IsNullOrWhiteSpace(loaded.ThemeMode))
-                        loaded.ThemeMode = "Dark";
+                    // The desktop UI is dark-only; normalize any older System/Light preference.
+                    loaded.ThemeMode = "Dark";
                     if (loaded.MaxConnections <= 0)
                         loaded.MaxConnections = 800;
                     if (string.IsNullOrWhiteSpace(loaded.CloseToTrayBehavior))

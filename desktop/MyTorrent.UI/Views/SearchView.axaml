@@ -7,12 +7,12 @@
              x:Class="MyTorrent.UI.Views.SearchView"
              x:DataType="vm:SearchViewModel">
 
-  <Grid RowDefinitions="Auto,*" Margin="24,14,24,18">
+  <Grid RowDefinitions="Auto,*" Margin="28,8,28,16">
     <!-- Top Search Bar -->
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,14">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,16">
       <Button Grid.Column="0"
               Classes="subtle-btn"
-              Height="42" Width="42" Padding="0"
+              Height="44" Width="44" Padding="0"
               Margin="0,0,10,0"
               IsVisible="{Binding CanGoBack}"
               Command="{Binding GoBackCommand}"
@@ -20,13 +20,7 @@
         <controls:LucideIcon Kind="arrow-left" Size="16" Foreground="{DynamicResource TextPrimaryBrush}" />
       </Button>
 
-      <Border Grid.Column="1"
-              Height="42"
-              Background="{DynamicResource SurfaceBrush}"
-              BorderBrush="{DynamicResource BorderStrongBrush}"
-              BorderThickness="1"
-              CornerRadius="10"
-              Padding="12,4,5,4">
+      <Border Grid.Column="1" Classes="search-field">
         <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
           <controls:LucideIcon Grid.Column="0" Kind="search" Size="16"
                                Foreground="{DynamicResource TextMutedBrush}"
@@ -64,7 +58,7 @@
                   Margin="6,0,0,0"
                   IsVisible="{Binding !IsSearching}"
                   Command="{Binding SearchCommand}">
-            <TextBlock Text="Search" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Text="Search" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" />
           </Button>
           <Button Grid.Column="4"
                   Classes="subtle-btn"
@@ -76,25 +70,25 @@
                   ToolTip.Tip="Stop searching">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <controls:LucideIcon Kind="x" Size="13" Foreground="{DynamicResource DangerTextBrush}" />
-              <TextBlock Text="Cancel" FontSize="13" FontWeight="SemiBold" />
+              <TextBlock Text="Cancel" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" />
             </StackPanel>
           </Button>
         </Grid>
       </Border>
 
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="10,0,0,0" VerticalAlignment="Center">
-        <Button Classes="subtle-btn" Height="42" Padding="13,0"
+        <Button Classes="subtle-btn" Height="44" Padding="14,0"
                 Command="{Binding OpenMagnetPromptCommand}" ToolTip.Tip="Open a magnet:? URI">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <controls:LucideIcon Kind="magnet" Size="15" Foreground="{DynamicResource TextPrimaryBrush}" />
-            <TextBlock Text="Magnet" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
+            <TextBlock Text="Magnet" FontSize="{StaticResource FontSizeBody}" FontWeight="Medium" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Classes="subtle-btn" Height="42" Padding="13,0"
+        <Button Classes="subtle-btn" Height="44" Padding="14,0"
                 Command="{Binding OpenTorrentFileCommand}" ToolTip.Tip="Open a local .torrent file">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <controls:LucideIcon Kind="file-plus" Size="15" Foreground="{DynamicResource TextPrimaryBrush}" />
-            <TextBlock Text=".torrent" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
+            <TextBlock Text=".torrent" FontSize="{StaticResource FontSizeBody}" FontWeight="Medium" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
       </StackPanel>
@@ -102,23 +96,25 @@
 
     <!-- HOME STATE -->
     <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowHomeState}" VerticalScrollBarVisibility="Auto">
-      <StackPanel MaxWidth="680" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="24" Margin="0,44,0,24">
-        <StackPanel Spacing="8" HorizontalAlignment="Center">
+      <StackPanel MaxWidth="680" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="28" Margin="0,56,0,24">
+        <StackPanel Spacing="12" HorizontalAlignment="Center">
+          <Border Width="56" Height="56" CornerRadius="28" HorizontalAlignment="Center"
+                  Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
+            <controls:LucideIcon Kind="search" Size="24" Foreground="{DynamicResource AccentTextBrush}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
           <TextBlock Text="Discover &amp; Stream Instantly"
-                     FontSize="30" FontWeight="Bold"
+                     FontSize="32" FontWeight="Bold" LetterSpacing="-0.6"
                      HorizontalAlignment="Center"
                      Foreground="{DynamicResource TextPrimaryBrush}" />
           <TextBlock Text="Progressive multi-source search across 11 public indexes &amp; tracker APIs with built-in streaming and media dossiers."
-                     FontSize="13" TextAlignment="Center" TextWrapping="Wrap"
+                     FontSize="14" LineHeight="21" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="560"
                      Foreground="{DynamicResource TextSecondaryBrush}" />
         </StackPanel>
 
         <!-- Quick Starter Queries -->
         <StackPanel Spacing="10">
-          <TextBlock Text="TRY PUBLIC-DOMAIN EXAMPLES"
-                     FontSize="11" FontWeight="SemiBold" LetterSpacing="0.8"
-                     Foreground="{DynamicResource TextMutedBrush}"
-                     HorizontalAlignment="Center" />
+          <TextBlock Text="TRY PUBLIC-DOMAIN EXAMPLES" Classes="t-overline" HorizontalAlignment="Center" />
           <WrapPanel HorizontalAlignment="Center">
             <Button Classes="pill-btn" Margin="4" Command="{Binding SearchRecentCommand}" CommandParameter="Big Buck Bunny">
               <TextBlock Text="Big Buck Bunny" />
@@ -136,11 +132,13 @@
         </StackPanel>
 
         <!-- Recent Searches -->
-        <Border Classes="card-surface" Padding="18" IsVisible="{Binding HasRecentSearches}">
+        <Border Classes="section-surface" Padding="18" IsVisible="{Binding HasRecentSearches}">
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Recent Searches" FontSize="13" FontWeight="SemiBold"
-                         Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <controls:LucideIcon Kind="clock" Size="14" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="Recent Searches" Classes="t-subtitle" FontSize="{StaticResource FontSizeBody}" VerticalAlignment="Center" />
+              </StackPanel>
               <Button Grid.Column="1" Classes="pill-btn" Padding="10,4" Command="{Binding ClearRecentSearchesCommand}">
                 <TextBlock Text="Clear" FontSize="11" />
               </Button>
@@ -174,10 +172,7 @@
           <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
             <ProgressBar IsIndeterminate="True" Width="80" Height="4"
                          IsVisible="{Binding IsSearching}" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding StatusSummary}"
-                       FontSize="12"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
-                       VerticalAlignment="Center" />
+            <TextBlock Text="{Binding StatusSummary}" Classes="t-small" VerticalAlignment="Center" />
           </StackPanel>
 
           <Button Grid.Column="1" Classes="pill-btn" Padding="11,5" Command="{Binding ToggleProviderStripCommand}"
@@ -192,7 +187,7 @@
           </Button>
         </Grid>
 
-        <Border Classes="card-surface" Padding="10" IsVisible="{Binding IsProviderStripExpanded}">
+        <Border Classes="section-surface" Padding="10" IsVisible="{Binding IsProviderStripExpanded}">
           <ItemsControl ItemsSource="{Binding ProviderStats}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
@@ -222,10 +217,9 @@
 
       <!-- Media Dossier Card (Expanded or Compact Collapsed Strip) -->
       <StackPanel Grid.Row="1" Margin="0,0,0,12" IsVisible="{Binding HasMediaDossier}">
-        <Border Classes="card-surface" Padding="16" IsVisible="{Binding ShowExpandedDossier}">
+        <Border Classes="section-surface" Padding="16" IsVisible="{Binding ShowExpandedDossier}">
           <Grid ColumnDefinitions="Auto,*">
-            <Border Grid.Column="0" Width="84" Height="124" CornerRadius="8" ClipToBounds="True"
-                    Background="{DynamicResource SurfaceElevatedBrush}" Margin="0,0,16,0">
+            <ContentControl Grid.Column="0" Classes="poster-frame dossier-poster" Margin="0,0,18,0">
               <Panel>
                 <controls:ProceduralPosterView Cover="{Binding DossierProceduralCover}"
                                                IsCompact="True"
@@ -236,17 +230,15 @@
                 <Image Source="{Binding PosterBitmap}" Stretch="UniformToFill"
                        IsVisible="{Binding HasPosterBitmap}" />
               </Panel>
-            </Border>
+            </ContentControl>
             <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding MediaDossier.DossierHeader}"
-                             FontSize="10" FontWeight="Bold" LetterSpacing="1"
+                  <TextBlock Text="{Binding MediaDossier.DossierHeader}" Classes="t-overline"
                              Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
-                  <Border Background="{DynamicResource WarningSoftBrush}" CornerRadius="6" Padding="6,2"
+                  <Border Classes="rating-chip"
                           IsVisible="{Binding MediaDossier.RatingBadge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                    <TextBlock Text="{Binding MediaDossier.RatingBadge}" Classes="mono-stat" FontSize="11"
-                               FontWeight="SemiBold" Foreground="{DynamicResource WarningTextBrush}" />
+                    <TextBlock Text="{Binding MediaDossier.RatingBadge}" Classes="rating-chip-text" />
                   </Border>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -256,7 +248,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="5">
                       <controls:LucideIcon Kind="{Binding DossierWatchlistIcon}" Size="12"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
-                      <TextBlock Text="{Binding DossierWatchlistLabel}" FontSize="11" />
+                      <TextBlock Text="{Binding DossierWatchlistLabel}" FontSize="{StaticResource FontSizeCaption}" />
                     </StackPanel>
                   </Button>
                   <Button Classes="pill-btn" Padding="8,3" Command="{Binding ToggleDossierCollapsedCommand}"
@@ -265,36 +257,32 @@
                   </Button>
                 </StackPanel>
               </Grid>
-              <TextBlock Text="{Binding MediaDossier.Name}" FontSize="19" FontWeight="Bold"
-                         Foreground="{DynamicResource TextPrimaryBrush}" />
-              <TextBlock Text="{Binding MediaDossier.SummaryLine}" FontSize="12"
-                         Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBlock Text="{Binding MediaDossier.Description}" FontSize="12"
-                         Foreground="{DynamicResource TextSecondaryBrush}"
+              <TextBlock Text="{Binding MediaDossier.Name}" Classes="t-title" />
+              <TextBlock Text="{Binding MediaDossier.SummaryLine}" Classes="t-small" />
+              <TextBlock Text="{Binding MediaDossier.Description}" FontSize="{StaticResource FontSizeBody}" LineHeight="19"
+                         Foreground="{DynamicResource TextBodyBrush}"
                          TextWrapping="Wrap" MaxLines="{Binding DossierSynopsisMaxLines}" TextTrimming="CharacterEllipsis" />
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0" Text="{Binding MediaDossier.CreditsLine}" FontSize="11"
-                           Foreground="{DynamicResource TextMutedBrush}"
+                <TextBlock Grid.Column="0" Text="{Binding MediaDossier.CreditsLine}" Classes="t-caption"
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 <Button Grid.Column="1" Classes="pill-btn" Padding="8,2" Margin="8,0,0,0"
                         IsVisible="{Binding MediaDossier.Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                         Command="{Binding ToggleDossierSynopsisCommand}">
-                  <TextBlock Text="{Binding DossierSynopsisToggleText}" FontSize="10.5" />
+                  <TextBlock Text="{Binding DossierSynopsisToggleText}" FontSize="{StaticResource FontSizeCaption}" />
                 </Button>
               </Grid>
             </StackPanel>
           </Grid>
         </Border>
 
-        <Border Classes="card-surface" Padding="12,8" IsVisible="{Binding ShowCollapsedDossierBar}">
+        <Border Classes="section-surface" Padding="12,8" IsVisible="{Binding ShowCollapsedDossierBar}">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-              <TextBlock Text="{Binding MediaDossier.DossierHeader}" FontSize="10" FontWeight="Bold" LetterSpacing="0.8"
+              <TextBlock Text="{Binding MediaDossier.DossierHeader}" Classes="t-overline"
                          Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding MediaDossier.Name}" FontSize="13" FontWeight="SemiBold"
+              <TextBlock Text="{Binding MediaDossier.Name}" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold"
                          Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding MediaDossier.SummaryLine}" FontSize="12"
-                         Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding MediaDossier.SummaryLine}" Classes="t-small" VerticalAlignment="Center" />
             </StackPanel>
             <Button Grid.Column="1" Classes="pill-btn" Padding="8,3" Command="{Binding ToggleDossierCollapsedCommand}"
                     ToolTip.Tip="Expand media dossier">
@@ -316,8 +304,7 @@
           <ComboBox ItemsSource="{Binding AvailableProviderFilters}"
                     SelectedItem="{Binding SelectedProviderFilter, Mode=TwoWay}"
                     FontSize="12" MinWidth="130" Margin="0,0,8,4" VerticalAlignment="Center" />
-          <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                  BorderThickness="1" CornerRadius="999" Padding="10,0" Height="34" MinWidth="165" Margin="0,0,8,4">
+          <Border Classes="search-capsule" Padding="12,0" Height="34" MinWidth="180" Margin="0,0,8,4">
             <Grid ColumnDefinitions="Auto,*">
               <controls:LucideIcon Kind="filter" Size="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
               <TextBox Grid.Column="1" Classes="search-input"
@@ -334,7 +321,7 @@
         </WrapPanel>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <TextBlock Text="Sort:" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="Sort" Classes="t-small" VerticalAlignment="Center" />
           <ComboBox ItemsSource="{Binding SortOptions}"
                     SelectedItem="{Binding SelectedSort, Mode=TwoWay}"
                     FontSize="12" MinWidth="132" VerticalAlignment="Center" />
@@ -342,33 +329,29 @@
       </Grid>
 
       <!-- Searching Placeholder State -->
-      <Border Grid.Row="3" Classes="card-surface" Padding="36"
+      <Border Grid.Row="3" Classes="empty-state"
               IsVisible="{Binding ShowSearchingPlaceholder}"
               VerticalAlignment="Center" HorizontalAlignment="Center" MinWidth="360">
         <StackPanel Spacing="12" HorizontalAlignment="Center">
           <ProgressBar IsIndeterminate="True" Width="200" Height="4" HorizontalAlignment="Center" />
-          <TextBlock Text="Searching public indexes…" FontSize="15" FontWeight="SemiBold"
-                     Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
-          <TextBlock Text="{Binding StatusSummary}" FontSize="12"
-                     Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+          <TextBlock Text="Searching public indexes…" Classes="t-subtitle" HorizontalAlignment="Center" />
+          <TextBlock Text="{Binding StatusSummary}" Classes="t-small" HorizontalAlignment="Center" />
         </StackPanel>
       </Border>
 
       <!-- Empty State -->
-      <Border Grid.Row="3" Classes="card-surface" Padding="36"
+      <Border Grid.Row="3" Classes="empty-state"
               IsVisible="{Binding ShowEmptyResultsState}"
               VerticalAlignment="Center" HorizontalAlignment="Center" MinWidth="360">
         <StackPanel Spacing="10" HorizontalAlignment="Center">
           <controls:LucideIcon Kind="search" Size="28" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
-          <TextBlock Text="No matching torrents found" FontSize="15" FontWeight="SemiBold"
-                     Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
-          <TextBlock Text="Try relaxing your filters or searching with fewer keywords." FontSize="12"
-                     Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+          <TextBlock Text="No matching torrents found" Classes="t-subtitle" HorizontalAlignment="Center" />
+          <TextBlock Text="Try relaxing your filters or searching with fewer keywords." Classes="t-small" HorizontalAlignment="Center" />
           <Button Classes="accent-btn" Height="32" Padding="14,0" Margin="0,4,0,0"
                   HorizontalAlignment="Center"
                   IsVisible="{Binding HasActiveFilters}"
                   Command="{Binding ResetFiltersCommand}">
-            <TextBlock Text="Reset Filters" FontSize="12" />
+            <TextBlock Text="Reset Filters" FontSize="{StaticResource FontSizeSmall}" />
           </Button>
         </StackPanel>
       </Border>
@@ -390,23 +373,20 @@
           </ListBox.Styles>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="models:TorrentResult">
-              <Border Classes="result-card" Padding="14,12" HorizontalAlignment="Stretch">
-                <Grid ColumnDefinitions="38,*,Auto">
+              <Border Classes="result-card" Padding="16,12" HorizontalAlignment="Stretch">
+                <Grid ColumnDefinitions="36,*,Auto">
                   <!-- Rank -->
                   <TextBlock Grid.Column="0" Text="{Binding RankText}"
-                             Classes="mono-stat" FontSize="12" FontWeight="SemiBold"
+                             Classes="mono-stat" FontWeight="SemiBold"
                              Foreground="{DynamicResource TextMutedBrush}"
                              VerticalAlignment="Center" />
 
                   <!-- Title & Wrapping Telemetry -->
                   <StackPanel Grid.Column="1" Spacing="6" Margin="0,0,16,0" VerticalAlignment="Center">
                     <Grid ColumnDefinitions="Auto,*">
-                      <Border Grid.Column="0" Background="{DynamicResource AccentSoftBrush}"
-                              BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
-                              CornerRadius="5" Padding="6,1" Margin="0,0,8,0"
+                      <Border Grid.Column="0" Classes="quality-chip" Padding="6,1" Margin="0,0,10,0"
                               IsVisible="{Binding IsExactMatch}" VerticalAlignment="Center">
-                        <TextBlock Text="MATCH" FontSize="10" FontWeight="Bold"
-                                   Foreground="{DynamicResource AccentTextBrush}" />
+                        <TextBlock Text="MATCH" Classes="quality-chip-text" FontSize="10" />
                       </Border>
                       <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
                                  Foreground="{DynamicResource TextPrimaryBrush}"
@@ -414,26 +394,26 @@
                     </Grid>
 
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding MetaLine}" FontSize="12" Margin="0,2,12,2"
-                                 Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                      <TextBlock Text="{Binding Size}" Classes="mono-stat" Margin="0,2,12,2"
-                                 Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                      <TextBlock Text="{Binding SeedsText}" Classes="mono-stat" Margin="0,2,12,2"
-                                 Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" />
-                      <TextBlock Text="{Binding PeersText}" Classes="mono-stat" Margin="0,2,12,2"
+                      <TextBlock Text="{Binding MetaLine}" FontSize="{StaticResource FontSizeSmall}" Margin="0,2,14,2"
                                  Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                      <Border CornerRadius="6" Padding="7,2" BorderThickness="1" Margin="0,1,0,1"
+                      <TextBlock Text="{Binding Size}" Classes="mono-stat" FontWeight="SemiBold" Margin="0,2,14,2"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding SeedsText}" Classes="mono-stat" FontWeight="SemiBold" Margin="0,2,14,2"
+                                 Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding PeersText}" Classes="mono-stat" Margin="0,2,14,2"
+                                 Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                      <Border CornerRadius="4" Padding="6,1" BorderThickness="1" Margin="0,1,0,1" VerticalAlignment="Center"
                               Background="{Binding SpeedBadgeBackground, Converter={x:Static conv:HexColorToBrushConverter.Instance}}"
                               BorderBrush="{Binding SpeedBadgeBorder, Converter={x:Static conv:HexColorToBrushConverter.Instance}}"
                               ToolTip.Tip="{Binding SpeedBadgeTooltip}">
-                        <TextBlock Text="{Binding SpeedBadgeText}" Classes="mono-stat" FontSize="11"
+                        <TextBlock Text="{Binding SpeedBadgeText}" Classes="mono-stat" FontSize="10"
                                    Foreground="{Binding SpeedBadgeForeground, Converter={x:Static conv:HexColorToBrushConverter.Instance}}" />
                       </Border>
                     </WrapPanel>
                   </StackPanel>
 
                   <!-- Uniform Right-Aligned Actions -->
-                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <!-- Video / audio results: Stream (primary) + Download icon -->
                     <Button Classes="accent-btn" Height="34" Padding="13,0"
                             IsVisible="{Binding IsLikelyStreamable}"
@@ -441,8 +421,8 @@
                             CommandParameter="{Binding}"
                             ToolTip.Tip="Stream directly in built-in video player">
                       <StackPanel Orientation="Horizontal" Spacing="6">
-                        <controls:LucideIcon Kind="play" Size="13" Foreground="#FFFFFF" />
-                        <TextBlock Text="Stream" FontSize="12" FontWeight="SemiBold" />
+                        <controls:LucideIcon Kind="play" Size="13" Foreground="{DynamicResource OnAccentBrush}" />
+                        <TextBlock Text="Stream" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" />
                       </StackPanel>
                     </Button>
                     <Button Classes="subtle-btn" Height="34" Width="36" Padding="0"
@@ -460,8 +440,8 @@
                             CommandParameter="{Binding}"
                             ToolTip.Tip="Download to your folder">
                       <StackPanel Orientation="Horizontal" Spacing="6">
-                        <controls:LucideIcon Kind="download" Size="14" Foreground="#FFFFFF" />
-                        <TextBlock Text="Download" FontSize="12" FontWeight="SemiBold" />
+                        <controls:LucideIcon Kind="download" Size="14" Foreground="{DynamicResource OnAccentBrush}" />
+                        <TextBlock Text="Download" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" />
                       </StackPanel>
                     </Button>
 
@@ -481,7 +461,7 @@
         <Button Grid.Row="1" Classes="subtle-btn" HorizontalAlignment="Center" Margin="0,8,0,0"
                 IsVisible="{Binding CanExpandResults}"
                 Command="{Binding ExpandResultsCommand}">
-          <TextBlock Text="{Binding ExpandResultsLabel}" FontSize="12" />
+          <TextBlock Text="{Binding ExpandResultsLabel}" FontSize="{StaticResource FontSizeSmall}" />
         </Button>
       </Grid>
     </Grid>

@@ -23,14 +23,14 @@
               BorderThickness="0,0,1,0">
         <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="{Binding SidebarTopMargin}">
           <!-- Brand Header (Expanded vs Centered Collapsed Toggle) -->
-          <Panel Grid.Row="0" Margin="0,0,0,16">
+          <Panel Grid.Row="0" Margin="0,0,0,20">
             <!-- Expanded Header -->
             <Grid ColumnDefinitions="*,Auto" Margin="4,0,2,0" IsVisible="{Binding !IsSidebarCollapsed}">
               <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                 <Border Width="28" Height="28" CornerRadius="7" ClipToBounds="True">
                   <Image Source="avares://MyTorrent.UI/Assets/icon.png" Width="28" Height="28" Stretch="UniformToFill" />
                 </Border>
-                <TextBlock Text="MyTorrent" FontSize="15" FontWeight="Bold"
+                <TextBlock Text="MyTorrent" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="Bold" LetterSpacing="-0.2"
                            Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
               </StackPanel>
               <Button Grid.Column="1" Classes="nav-item icon-only" Width="32" Height="32"
@@ -50,17 +50,18 @@
           </Panel>
 
           <!-- Primary Nav Items -->
-          <StackPanel Grid.Row="1" Spacing="4">
+          <StackPanel Grid.Row="1" Spacing="2">
+            <TextBlock Text="BROWSE" Classes="nav-section-label" IsVisible="{Binding !IsSidebarCollapsed}" />
             <!-- Search -->
             <Button Classes="nav-item" Classes.active="{Binding IsSearchTab}" Classes.icon-only="{Binding IsSidebarCollapsed}"
                     Command="{Binding SelectTabCommand}" CommandParameter="Search"
                     ToolTip.Tip="Search public torrent indexes">
               <Panel>
                 <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsSidebarCollapsed}">
-                  <controls:LucideIcon Kind="search" Size="17" Foreground="{DynamicResource TextPrimaryBrush}" />
-                  <TextBlock Text="Search" FontSize="13" VerticalAlignment="Center" />
+                  <controls:LucideIcon Kind="search" Size="17" Foreground="{Binding $parent[Button].Foreground}" />
+                  <TextBlock Text="Search" FontSize="{StaticResource FontSizeBody}" VerticalAlignment="Center" />
                 </StackPanel>
-                <controls:LucideIcon Kind="search" Size="18" Foreground="{DynamicResource TextPrimaryBrush}"
+                <controls:LucideIcon Kind="search" Size="18" Foreground="{Binding $parent[Button].Foreground}"
                                      IsVisible="{Binding IsSidebarCollapsed}"
                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Panel>
@@ -72,10 +73,10 @@
                     ToolTip.Tip="IMDb Library, Watchlists &amp; Continue Watching (Ctrl/Cmd+4)">
               <Panel>
                 <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsSidebarCollapsed}">
-                  <controls:LucideIcon Kind="library" Size="17" Foreground="{DynamicResource TextPrimaryBrush}" />
-                  <TextBlock Text="Library" FontSize="13" VerticalAlignment="Center" />
+                  <controls:LucideIcon Kind="library" Size="17" Foreground="{Binding $parent[Button].Foreground}" />
+                  <TextBlock Text="Library" FontSize="{StaticResource FontSizeBody}" VerticalAlignment="Center" />
                 </StackPanel>
-                <controls:LucideIcon Kind="library" Size="18" Foreground="{DynamicResource TextPrimaryBrush}"
+                <controls:LucideIcon Kind="library" Size="18" Foreground="{Binding $parent[Button].Foreground}"
                                      IsVisible="{Binding IsSidebarCollapsed}"
                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Panel>
@@ -89,9 +90,9 @@
                 <!-- Expanded: icon + label/speed + cleanly right-pinned count pill -->
                 <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding !IsSidebarCollapsed}">
                   <controls:LucideIcon Grid.Column="0" Kind="download" Size="17"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                       Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
                   <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
-                    <TextBlock Text="Downloads" FontSize="13" />
+                    <TextBlock Text="Downloads" FontSize="{StaticResource FontSizeBody}" />
                     <TextBlock Text="{Binding SidebarSpeedLabel}" Classes="mono-stat" FontSize="10"
                                Foreground="{DynamicResource SuccessTextBrush}"
                                IsVisible="{Binding SidebarSpeedLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -102,13 +103,13 @@
                           CornerRadius="999" Padding="7,2" MinWidth="22"
                           HorizontalAlignment="Right" VerticalAlignment="Center">
                     <TextBlock Text="{Binding ActiveDownloadCount}" Classes="mono-stat" FontSize="11"
-                               FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                               FontWeight="Bold" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" />
                   </Border>
                 </Grid>
 
                 <!-- Collapsed: centered icon + subtle corner count dot -->
                 <Grid Width="40" Height="40" IsVisible="{Binding IsSidebarCollapsed}">
-                  <controls:LucideIcon Kind="download" Size="18" Foreground="{DynamicResource TextPrimaryBrush}"
+                  <controls:LucideIcon Kind="download" Size="18" Foreground="{Binding $parent[Button].Foreground}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                   <Border IsVisible="{Binding HasActiveDownloadBadge}"
                           Width="8" Height="8" CornerRadius="4"
@@ -125,10 +126,10 @@
                     ToolTip.Tip="Preferences &amp; Provider Updates">
               <Panel>
                 <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsSidebarCollapsed}">
-                  <controls:LucideIcon Kind="settings" Size="17" Foreground="{DynamicResource TextPrimaryBrush}" />
-                  <TextBlock Text="Settings" FontSize="13" VerticalAlignment="Center" />
+                  <controls:LucideIcon Kind="settings" Size="17" Foreground="{Binding $parent[Button].Foreground}" />
+                  <TextBlock Text="Settings" FontSize="{StaticResource FontSizeBody}" VerticalAlignment="Center" />
                 </StackPanel>
-                <controls:LucideIcon Kind="settings" Size="18" Foreground="{DynamicResource TextPrimaryBrush}"
+                <controls:LucideIcon Kind="settings" Size="18" Foreground="{Binding $parent[Button].Foreground}"
                                      IsVisible="{Binding IsSidebarCollapsed}"
                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Panel>
@@ -148,9 +149,9 @@
               <StackPanel Orientation="Horizontal" Spacing="9" IsVisible="{Binding !IsSidebarCollapsed}">
                 <controls:LucideIcon Kind="film" Size="16" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
                 <StackPanel Spacing="1">
-                  <TextBlock Text="NOW PLAYING" FontSize="9" FontWeight="Bold" LetterSpacing="0.8"
+                  <TextBlock Text="NOW PLAYING" FontSize="10" FontWeight="SemiBold" LetterSpacing="1"
                              Foreground="{DynamicResource AccentTextBrush}" />
-                  <TextBlock Text="{Binding NowPlayingTitle}" FontSize="12" MaxWidth="148"
+                  <TextBlock Text="{Binding NowPlayingTitle}" FontSize="{StaticResource FontSizeSmall}" MaxWidth="148"
                              TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}" />
                 </StackPanel>
               </StackPanel>
@@ -167,18 +168,20 @@
         <!-- Top OTA Provider Update Banner (User-Confirmed Download & Hot-Reload) -->
         <Border Grid.Row="0"
                 IsVisible="{Binding IsProviderUpdateBannerVisible}"
-                Background="{DynamicResource BannerBgBrush}"
-                BorderBrush="{DynamicResource BannerBorderBrush}"
-                BorderThickness="0,0,0,1"
-                Padding="18,10">
+                Background="{DynamicResource InfoSoftBrush}"
+                BorderBrush="{DynamicResource InfoBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RadiusMd}"
+                Margin="28,0,28,12"
+                Padding="14,10">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto">
             <controls:LucideIcon Grid.Column="0" Kind="sparkles" Size="16"
                                  Foreground="{DynamicResource BannerTextBrush}"
                                  Margin="0,0,10,0" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center" Margin="0,0,12,0">
-              <TextBlock Text="{Binding ProviderUpdateBannerText}" FontSize="13" FontWeight="SemiBold"
+              <TextBlock Text="{Binding ProviderUpdateBannerText}" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold"
                          Foreground="{DynamicResource BannerTextBrush}" />
-              <TextBlock Text="{Binding ProviderUpdateReleaseNotes}" FontSize="11" Opacity="0.85"
+              <TextBlock Text="{Binding ProviderUpdateReleaseNotes}" FontSize="{StaticResource FontSizeCaption}" Opacity="0.85"
                          Foreground="{DynamicResource BannerTextBrush}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <Button Grid.Column="2" Classes="accent-btn" Height="30" Padding="12,0" Margin="0,0,8,0"
@@ -205,15 +208,15 @@
     </Grid>
 
     <!-- Multi-File Torrent Media Picker Overlay -->
-    <Grid IsVisible="{Binding IsFilePickerVisible}" Background="#AA000000" PointerPressed="ModalBackdrop_OnPointerPressed">
-      <Border Classes="card-surface" Width="560" MaxHeight="540" Padding="22"
-              HorizontalAlignment="Center" VerticalAlignment="Center"
-              PointerPressed="ModalCard_OnPointerPressed">
+    <Grid IsVisible="{Binding IsFilePickerVisible}" Classes="modal-scrim" PointerPressed="ModalBackdrop_OnPointerPressed">
+      <ContentControl Classes="modal-surface" Width="560" MaxHeight="540" Padding="24"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      PointerPressed="ModalCard_OnPointerPressed">
         <Grid RowDefinitions="Auto,Auto,*,Auto">
           <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
-            <TextBlock Text="{Binding FilePickerTitle}" FontSize="16" FontWeight="Bold"
+            <TextBlock Text="{Binding FilePickerTitle}" Classes="t-title" FontSize="18"
                        Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-            <Button Grid.Column="1" Classes="subtle-btn" Height="30" Width="30" Padding="0" Command="{Binding CancelFilePickerCommand}"
+            <Button Grid.Column="1" Classes="subtle-btn icon-btn" Command="{Binding CancelFilePickerCommand}"
                     ToolTip.Tip="Close (Esc)">
               <controls:LucideIcon Kind="x" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
             </Button>
@@ -256,19 +259,19 @@
             <TextBlock Text="Cancel" FontSize="12" />
           </Button>
         </Grid>
-      </Border>
+      </ContentControl>
     </Grid>
 
     <!-- Open Magnet Link Overlay -->
-    <Grid IsVisible="{Binding IsMagnetModalVisible}" Background="#AA000000" PointerPressed="ModalBackdrop_OnPointerPressed">
-      <Border Classes="card-surface" Width="520" Padding="24"
-              HorizontalAlignment="Center" VerticalAlignment="Center"
-              PointerPressed="ModalCard_OnPointerPressed">
+    <Grid IsVisible="{Binding IsMagnetModalVisible}" Classes="modal-scrim" PointerPressed="ModalBackdrop_OnPointerPressed">
+      <ContentControl Classes="modal-surface" Width="520" Padding="24"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      PointerPressed="ModalCard_OnPointerPressed">
         <StackPanel Spacing="14">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Open Magnet Link" FontSize="16" FontWeight="Bold"
+            <TextBlock Text="Open Magnet Link" Classes="t-title" FontSize="18"
                        Foreground="{DynamicResource TextPrimaryBrush}" />
-            <Button Grid.Column="1" Classes="subtle-btn" Height="30" Width="30" Padding="0" Command="{Binding CloseMagnetModalCommand}"
+            <Button Grid.Column="1" Classes="subtle-btn icon-btn" Command="{Binding CloseMagnetModalCommand}"
                     ToolTip.Tip="Close (Esc)">
               <controls:LucideIcon Kind="x" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
             </Button>
@@ -290,25 +293,25 @@
             </Button>
             <Button Classes="accent-btn" Height="34" Padding="14,0" Command="{Binding StreamFromMagnetModalCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <controls:LucideIcon Kind="play" Size="14" Foreground="#FFFFFF" />
+                <controls:LucideIcon Kind="play" Size="14" Foreground="{DynamicResource OnAccentBrush}" />
                 <TextBlock Text="Stream Now" FontSize="12" />
               </StackPanel>
             </Button>
           </StackPanel>
         </StackPanel>
-      </Border>
+      </ContentControl>
     </Grid>
 
     <!-- Reliable Themed Explicit-Action Confirm Dialog (Delete Download / Open Magnet) -->
-    <Grid IsVisible="{Binding IsConfirmDialogVisible}" Background="#B0000000" PointerPressed="ModalBackdrop_OnPointerPressed">
-      <Border Classes="card-surface" Width="460" Padding="24"
-              HorizontalAlignment="Center" VerticalAlignment="Center"
-              PointerPressed="ModalCard_OnPointerPressed">
+    <Grid IsVisible="{Binding IsConfirmDialogVisible}" Classes="modal-scrim" PointerPressed="ModalBackdrop_OnPointerPressed">
+      <ContentControl Classes="modal-surface" Width="460" Padding="24"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      PointerPressed="ModalCard_OnPointerPressed">
         <StackPanel Spacing="16">
           <StackPanel Spacing="6">
-            <TextBlock Text="{Binding ActiveConfirmDialog.Title}" FontSize="16" FontWeight="Bold"
+            <TextBlock Text="{Binding ActiveConfirmDialog.Title}" Classes="t-title" FontSize="18"
                        Foreground="{DynamicResource TextPrimaryBrush}" />
-            <TextBlock Text="{Binding ActiveConfirmDialog.Message}" FontSize="13" TextWrapping="Wrap" LineHeight="20"
+            <TextBlock Text="{Binding ActiveConfirmDialog.Message}" FontSize="{StaticResource FontSizeBody}" TextWrapping="Wrap" LineHeight="20"
                        Foreground="{DynamicResource TextSecondaryBrush}" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
@@ -325,61 +328,60 @@
             </Button>
           </StackPanel>
         </StackPanel>
-      </Border>
+      </ContentControl>
     </Grid>
 
     <!-- Global Drag-and-Drop Overlay -->
-    <Grid IsVisible="{Binding IsGlobalDragOver}" Background="#CC09090B" IsHitTestVisible="False">
-      <Border Classes="card-surface" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2"
-              Padding="36,28" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <Grid IsVisible="{Binding IsGlobalDragOver}" Classes="modal-scrim" IsHitTestVisible="False">
+      <ContentControl Classes="modal-surface" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2"
+                      Padding="40,32" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel Spacing="10" HorizontalAlignment="Center">
           <controls:LucideIcon Kind="file-plus" Size="34" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" />
-          <TextBlock Text="Drop .torrent file or magnet:? URI" FontSize="17" FontWeight="Bold"
+          <TextBlock Text="Drop .torrent file or magnet:? URI" Classes="t-title"
                      Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
           <TextBlock Text="Release anywhere to stream or add to Downloads" FontSize="12"
                      Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
         </StackPanel>
-      </Border>
+      </ContentControl>
     </Grid>
 
     <!-- Reliable Global Floating Toast Stack (Always Visible on Every Tab) -->
-    <ItemsControl ItemsSource="{Binding ActiveToasts}"
+    <ItemsControl Classes="toast-stack"
+                  ItemsSource="{Binding ActiveToasts}"
                   HorizontalAlignment="Right"
                   VerticalAlignment="Bottom"
                   Margin="0,0,20,20"
                   Width="360">
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:ToastNotificationItem">
-          <Border Background="{DynamicResource SurfaceElevatedBrush}"
-                  BorderBrush="{Binding AccentBorderHex, Converter={x:Static conv:HexColorToBrushConverter.Instance}}"
-                  BorderThickness="1.5"
-                  CornerRadius="10"
-                  Padding="14,11"
-                  Margin="0,8,0,0"
-                  BoxShadow="0 8 24 0 #66000000">
-            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
-              <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3" Margin="0,0,10,0">
-                <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap"
-                           Foreground="{DynamicResource TextSecondaryBrush}" />
-              </StackPanel>
-              <Button Grid.Row="0" Grid.Column="1" Classes="subtle-btn" Width="24" Height="24" Padding="0"
-                      VerticalAlignment="Top"
-                      Command="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).DismissToastCommand}"
-                      CommandParameter="{Binding}">
-                <controls:LucideIcon Kind="x" Size="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-              </Button>
-              <Button Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
-                      Classes="accent-btn" Height="28" Padding="12,0" Margin="0,8,0,0"
-                      HorizontalAlignment="Left"
-                      IsVisible="{Binding HasAction}"
-                      Command="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).InvokeToastActionCommand}"
-                      CommandParameter="{Binding}">
-                <TextBlock Text="{Binding ActionLabel}" FontSize="11" FontWeight="SemiBold" />
-              </Button>
+          <ContentControl Classes="toast-surface" Margin="0,8,0,0">
+            <Grid ColumnDefinitions="3,*">
+              <Border Grid.Column="0"
+                      Background="{Binding AccentBorderHex, Converter={x:Static conv:HexColorToBrushConverter.Instance}}" />
+              <Grid Grid.Column="1" Margin="14,11,10,11" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3" Margin="0,0,10,0">
+                  <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{Binding Message}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap"
+                             Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+                <Button Grid.Row="0" Grid.Column="1" Classes="subtle-btn" Width="24" Height="24" Padding="0"
+                        VerticalAlignment="Top"
+                        Command="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).DismissToastCommand}"
+                        CommandParameter="{Binding}">
+                  <controls:LucideIcon Kind="x" Size="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </Button>
+                <Button Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                        Classes="accent-btn" Height="28" Padding="12,0" Margin="0,8,0,0"
+                        HorizontalAlignment="Left"
+                        IsVisible="{Binding HasAction}"
+                        Command="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).InvokeToastActionCommand}"
+                        CommandParameter="{Binding}">
+                  <TextBlock Text="{Binding ActionLabel}" FontSize="{StaticResource FontSizeCaption}" FontWeight="SemiBold" />
+                </Button>
+              </Grid>
             </Grid>
-          </Border>
+          </ContentControl>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>

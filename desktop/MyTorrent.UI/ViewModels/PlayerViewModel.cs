@@ -36,6 +36,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty] private double _durationMs = 1;
     [ObservableProperty] private string _elapsedText = "00:00";
     [ObservableProperty] private string _durationText = "00:00";
+    [ObservableProperty] private bool _showRemainingTime;
     [ObservableProperty] private double _bufferedFraction; // 0..1 downloaded & verified (consumable) ahead of playhead
     [ObservableProperty] private double _bufferedProgressFraction; // 0..1 incl. bytes of the piece still downloading (light segment)
 
@@ -75,8 +76,17 @@ public sealed partial class PlayerViewModel : ObservableObject
     public bool HasStoppedStreamOnClose => Volatile.Read(ref _stopExecuted) > 0;
     public bool CanSaveToDownloads => IsTemporaryStream && !IsSavingToDownloads;
     public bool HasMultipleEpisodes => Playlist.Count > 1;
+    public bool HasAudioTracks => AudioTracks.Count > 0;
+    public bool HasSubtitleTracks => SubtitleTracks.Count > 0;
     public string PlaylistCountLabel => Playlist.Count == 1 ? "1 playable file" : $"{Playlist.Count} playable files";
     public string PlaybackRateBadge => $"{PlaybackRate:0.##}x";
+    public bool IsPlaybackRateModified => Math.Abs(PlaybackRate - 1.0f) > 0.01f;
+    public string DurationDisplayText => ShowRemainingTime && DurationMs > 1
+        ? $"-{FormatTime((long)Math.Max(0, DurationMs - PositionMs))}"
+        : DurationText;
+    public string DurationToggleTooltip => ShowRemainingTime
+        ? "Showing remaining time — click for total duration"
+        : "Click to show remaining time";
     public string VolumeLabel => IsMuted ? "MUTED" : $"{Volume}%";
     public string PlayPauseIconKind => IsPlaying ? "pause" : "play";
     public string MuteIconKind => IsMuted || Volume == 0 ? "volume-x" : "volume-2";
@@ -111,7 +121,23 @@ public sealed partial class PlayerViewModel : ObservableObject
         OnPropertyChanged(nameof(MuteIconKind));
         OnPropertyChanged(nameof(VolumeLabel));
     }
-    partial void OnPlaybackRateChanged(float value) => OnPropertyChanged(nameof(PlaybackRateBadge));
+    partial void OnPlaybackRateChanged(float value)
+    {
+        OnPropertyChanged(nameof(PlaybackRateBadge));
+        OnPropertyChanged(nameof(IsPlaybackRateModified));
+    }
+    partial void OnPositionMsChanged(double value)
+    {
+        if (ShowRemainingTime)
+            OnPropertyChanged(nameof(DurationDisplayText));
+    }
+    partial void OnDurationMsChanged(double value) => OnPropertyChanged(nameof(DurationDisplayText));
+    partial void OnDurationTextChanged(string value) => OnPropertyChanged(nameof(DurationDisplayText));
+    partial void OnShowRemainingTimeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(DurationDisplayText));
+        OnPropertyChanged(nameof(DurationToggleTooltip));
+    }
     partial void OnBufferingPercentChanged(int value) => OnPropertyChanged(nameof(MidPlaybackBufferingText));
     partial void OnBrightnessChanged(float value)
     {
@@ -278,6 +304,12 @@ public sealed partial class PlayerViewModel : ObservableObject
         OnPropertyChanged(nameof(PlaylistCountLabel));
     }
 
+    public void NotifyTracksUpdated()
+    {
+        OnPropertyChanged(nameof(HasAudioTracks));
+        OnPropertyChanged(nameof(HasSubtitleTracks));
+    }
+
     public void UpdateStreamStats(string speedText, double bufferedPct, double bufferedEndFraction = 0, double inProgressEndFraction = 0)
     {
         StreamStatsText = speedText;
@@ -343,6 +375,13 @@ public sealed partial class PlayerViewModel : ObservableObject
     }
 
     public void HideOsd() => IsOsdVisible = false;
+
+    [RelayCommand]
+    private void ToggleRemainingTime()
+    {
+        ShowRemainingTime = !ShowRemainingTime;
+        WakeHudRequested?.Invoke();
+    }
 
     [RelayCommand]
     private void TogglePlayPause()

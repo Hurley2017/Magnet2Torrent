@@ -8,381 +8,332 @@
              x:DataType="vm:LibraryViewModel">
 
   <UserControl.Resources>
-    <!-- Unified Library Card: Full-Bleed Poster + Non-Overlapping Red Type & Yellow Rating + Frosted Grey Footer + Blue Wishlist -->
+    <!-- Shared poster card: true 2:3 poster, type + rating on the art, watchlist toggle, title and meta below -->
     <DataTemplate x:Key="LibraryPosterCardTemplate" x:DataType="vm:LibraryCardViewModel">
-      <Border Classes="library-tile" ClipToBounds="True" Margin="0,0,15,16">
-        <Grid RowDefinitions="*,76">
-          <!-- Row 0: Poster Zone (Green) + Non-Overlapping Red Type Top-Left & Yellow Rating Top-Right -->
-          <Button Grid.Row="0" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+      <StackPanel Classes="poster-card" Margin="0,0,18,24">
+        <Panel Classes="poster-media">
+          <Button Classes="poster-hit"
                   Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenItemDetailsCommand}"
                   CommandParameter="{Binding}">
-            <Panel Background="{DynamicResource SurfaceElevatedBrush}">
-              <controls:ProceduralPosterView Cover="{Binding ProceduralCover}"
-                                             IsVisible="{Binding ShowProceduralCover}" />
-              <controls:LucideIcon Kind="film" Size="30" Foreground="{DynamicResource TextMutedBrush}"
-                                   IsVisible="{Binding ShowPosterLoadingPlaceholder}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-              <Image Source="{Binding PosterBitmap}" Stretch="UniformToFill"
-                     IsVisible="{Binding HasPosterBitmap}" />
-
-              <!-- Refined Top & Bottom Vignettes -->
-              <Border VerticalAlignment="Top" Height="56" IsHitTestVisible="False">
-                <Border.Background>
-                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Color="#9907070A" Offset="0" />
-                    <GradientStop Color="#0007070A" Offset="1" />
-                  </LinearGradientBrush>
-                </Border.Background>
-              </Border>
-              <Border VerticalAlignment="Bottom" Height="44" IsHitTestVisible="False">
-                <Border.Background>
-                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Color="#0007070A" Offset="0" />
-                    <GradientStop Color="#A807070A" Offset="1" />
-                  </LinearGradientBrush>
-                </Border.Background>
-              </Border>
-
-              <!-- Subtle Hover Scrim (no expansion, just crisp tactile feedback) -->
-              <Border Classes="tile-hover-scrim" Background="#3A000000" IsHitTestVisible="False">
-                <Border Width="42" Height="42" CornerRadius="21"
-                        Background="#CC0F1016" BorderBrush="#99FFFFFF" BorderThickness="1.2"
-                        HorizontalAlignment="Center" VerticalAlignment="Center">
-                  <controls:LucideIcon Kind="play" Size="17" Foreground="#FFFFFF" Margin="2,0,0,0"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <ContentControl Classes="poster-frame">
+              <Panel>
+                <controls:ProceduralPosterView Cover="{Binding ProceduralCover}"
+                                               IsVisible="{Binding ShowProceduralCover}" />
+                <controls:LucideIcon Kind="film" Size="28" Foreground="{DynamicResource TextMutedBrush}"
+                                     IsVisible="{Binding ShowPosterLoadingPlaceholder}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image Source="{Binding PosterBitmap}" Stretch="UniformToFill"
+                       IsVisible="{Binding HasPosterBitmap}" />
+                <Border Classes="poster-vignette" />
+                <Border Classes="poster-hover-scrim">
+                  <Border Classes="poster-play-chip">
+                    <controls:LucideIcon Kind="play" Size="16" Foreground="{DynamicResource OnAccentBrush}" Margin="2,0,0,0"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
                 </Border>
-              </Border>
-
-              <!-- Top Badges in Separate Grid Columns (physically impossible to overlap) -->
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="9"
-                    VerticalAlignment="Top" IsHitTestVisible="False">
-                <!-- Red Zone: Movie / Series -->
-                <Border Grid.Column="0"
-                        Background="#E0BE123C" BorderBrush="#99FDA4AF" BorderThickness="1"
-                        CornerRadius="6" Padding="7,2.5">
-                  <TextBlock Text="{Binding Item.TypeBadge}" FontSize="9" FontWeight="Bold"
-                             LetterSpacing="0.7" Foreground="#FFF1F5" />
+                <Border Classes="media-chip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8">
+                  <TextBlock Text="{Binding Item.TypeBadge}" Classes="media-chip-text" />
                 </Border>
-
-                <!-- Yellow Zone: IMDb Rating -->
-                <Border Grid.Column="2"
-                        IsVisible="{Binding Item.RatingBadge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                        Background="#E678350F" BorderBrush="#E6FACC15" BorderThickness="1"
-                        CornerRadius="6" Padding="7,2.5">
-                  <TextBlock Text="{Binding Item.RatingBadge}" Classes="mono-stat" FontSize="10"
-                             FontWeight="Bold" Foreground="#FEF08A" />
+                <Border Classes="rating-chip" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8"
+                        IsVisible="{Binding Item.RatingBadge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <TextBlock Text="{Binding Item.RatingBadge}" Classes="rating-chip-text" />
                 </Border>
-              </Grid>
-            </Panel>
+              </Panel>
+            </ContentControl>
           </Button>
-
-          <!-- Row 1: Frosted Grey Footer (Name, Year · Runtime, Jewel Blue Wishlist Button) -->
-          <Border Grid.Row="1" BorderBrush="#26FFFFFF" BorderThickness="0,1,0,0" Padding="11,8">
-            <Border.Background>
-              <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                <GradientStop Color="#1F212C" Offset="0" />
-                <GradientStop Color="#16171F" Offset="1" />
-              </LinearGradientBrush>
-            </Border.Background>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9" VerticalAlignment="Center">
-              <Button Grid.Column="0" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                      Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenItemDetailsCommand}"
-                      CommandParameter="{Binding}">
-                <StackPanel Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Item.Name}" FontSize="13" FontWeight="SemiBold"
-                             Foreground="#FAFAFA" TextTrimming="CharacterEllipsis"
-                             ToolTip.Tip="{Binding Item.Name}" />
-                  <TextBlock Text="{Binding Item.CardMetaLine}" FontSize="11"
-                             Foreground="#A1A1AA" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Button>
-
-              <!-- Blue Zone: Wishlist Toggle -->
-              <Button Grid.Column="1" Classes="tile-blue-btn" Classes.saved="{Binding Item.IsInWatchlist}"
-                      Width="38" Height="38"
-                      Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ToggleWatchlistCardCommand}"
-                      CommandParameter="{Binding}"
-                      ToolTip.Tip="{Binding Item.WatchlistButtonLabel}">
-                <controls:LucideIcon Kind="{Binding WatchlistIcon}" Size="15" Foreground="#FFFFFF" />
-              </Button>
-            </Grid>
-          </Border>
-        </Grid>
-      </Border>
+          <Button Classes="poster-icon-btn" Classes.saved="{Binding Item.IsInWatchlist}"
+                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
+                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ToggleWatchlistCardCommand}"
+                  CommandParameter="{Binding}"
+                  ToolTip.Tip="{Binding Item.WatchlistButtonLabel}">
+            <controls:LucideIcon Kind="{Binding WatchlistIcon}" Size="14" Foreground="{DynamicResource MediaTextBrush}" />
+          </Button>
+        </Panel>
+        <Button Classes="poster-hit" Margin="2,10,2,0"
+                Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenItemDetailsCommand}"
+                CommandParameter="{Binding}">
+          <StackPanel Spacing="2">
+            <controls:MarqueeTextBlock Text="{Binding Item.Name}" Classes="poster-title" />
+            <TextBlock Text="{Binding Item.CardMetaLine}" Classes="poster-meta" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
     </DataTemplate>
+
+    <!-- Continue Watching card: same poster card, plus progress, resume and remove -->
+    <DataTemplate x:Key="ContinueWatchingCardTemplate" x:DataType="vm:WatchHistoryCardViewModel">
+      <StackPanel Classes="poster-card" Margin="0,0,18,24">
+        <Panel Classes="poster-media">
+          <Button Classes="poster-hit"
+                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenWatchHistoryDetailsCommand}"
+                  CommandParameter="{Binding}">
+            <ContentControl Classes="poster-frame">
+              <Panel>
+                <controls:ProceduralPosterView Cover="{Binding ProceduralCover}"
+                                               IsVisible="{Binding ShowProceduralCover}" />
+                <controls:LucideIcon Kind="film" Size="28" Foreground="{DynamicResource TextMutedBrush}"
+                                     IsVisible="{Binding ShowPosterLoadingPlaceholder}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image Source="{Binding PosterBitmap}" Stretch="UniformToFill"
+                       IsVisible="{Binding HasPosterBitmap}" />
+                <Border Classes="poster-vignette" />
+                <Border Classes="poster-hover-scrim" />
+                <Border Classes="media-chip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8">
+                  <TextBlock Text="{Binding Entry.TypeBadge}" Classes="media-chip-text" />
+                </Border>
+                <Border Classes="rating-chip" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,8,8,14"
+                        IsVisible="{Binding Entry.RatingBadge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <TextBlock Text="{Binding Entry.RatingBadge}" Classes="rating-chip-text" />
+                </Border>
+                <ProgressBar Classes="poster-progress" VerticalAlignment="Bottom"
+                             Minimum="0" Maximum="100" Value="{Binding Entry.ProgressPercent}" />
+              </Panel>
+            </ContentControl>
+          </Button>
+          <Button Classes="poster-icon-btn"
+                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
+                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveWatchHistoryCommand}"
+                  CommandParameter="{Binding}"
+                  ToolTip.Tip="Remove from Continue Watching">
+            <controls:LucideIcon Kind="x" Size="13" Foreground="{DynamicResource MediaTextBrush}" />
+          </Button>
+          <Button Classes="poster-resume-btn"
+                  HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,14"
+                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ResumeWatchHistoryCommand}"
+                  CommandParameter="{Binding}"
+                  ToolTip.Tip="Resume Playing">
+            <controls:LucideIcon Kind="play" Size="14" Foreground="{DynamicResource OnAccentBrush}" Margin="2,0,0,0" />
+          </Button>
+        </Panel>
+        <Button Classes="poster-hit" Margin="2,10,2,0"
+                Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenWatchHistoryDetailsCommand}"
+                CommandParameter="{Binding}">
+          <StackPanel Spacing="2">
+            <controls:MarqueeTextBlock Text="{Binding Entry.Title}" Classes="poster-title" />
+            <TextBlock Text="{Binding Entry.CardFooterMeta}" Classes="poster-meta"
+                       IsVisible="{Binding Entry.CardFooterMeta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding Entry.TimestampBadgeLine}" Classes="poster-meta progress-stamp" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </DataTemplate>
+
+    <ItemsPanelTemplate x:Key="PosterGridPanel">
+      <WrapPanel Orientation="Horizontal" />
+    </ItemsPanelTemplate>
   </UserControl.Resources>
 
   <Panel>
-    <Grid RowDefinitions="Auto,*" Margin="24,14,24,16">
-      <!-- Top Bar: "Library" (no subtitle) + Capsule Movies/Series Toggle + Capsule Catalog Search -->
-      <Border Grid.Row="0" BorderBrush="#1AFFFFFF" BorderThickness="0,0,0,1" Padding="0,0,0,14" Margin="0,0,0,18">
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
-          <TextBlock Grid.Column="0" Text="Library" FontSize="26" FontWeight="Bold" LetterSpacing="-0.4"
-                     Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+    <Grid RowDefinitions="Auto,*" Margin="0,8,0,0">
+      <!-- Page header: title, Movies / Series toggle, catalog search -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14" Margin="28,0,28,20">
+        <TextBlock Grid.Column="0" Text="Library" Classes="page-title" />
 
-          <!-- Single Movies / Series Capsule Toggle -->
-          <Border Grid.Column="1"
-                  Background="#16171E"
-                  BorderBrush="#26FFFFFF"
-                  BorderThickness="1"
-                  CornerRadius="999"
-                  Padding="3"
-                  VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-              <Button Classes="seg-toggle-btn" Classes.selected="{Binding IsFilterMovie}"
-                      Command="{Binding SetFilterCommand}" CommandParameter="Movie">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <controls:LucideIcon Kind="film" Size="13" />
-                  <TextBlock Text="Movies" />
-                </StackPanel>
-              </Button>
-              <Button Classes="seg-toggle-btn" Classes.selected="{Binding IsFilterSeries}"
-                      Command="{Binding SetFilterCommand}" CommandParameter="Series">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <controls:LucideIcon Kind="tv" Size="13" />
-                  <TextBlock Text="Series" />
-                </StackPanel>
-              </Button>
-            </StackPanel>
-          </Border>
-
-          <!-- Capsule IMDb Search + Circular Refresh -->
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Border Width="292" Height="38"
-                    Background="#14151C"
-                    BorderBrush="#2BFFFFFF"
-                    BorderThickness="1" CornerRadius="999" Padding="13,2,4,2">
-              <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                <controls:LucideIcon Grid.Column="0" Kind="search" Size="14"
-                                     Foreground="{DynamicResource TextMutedBrush}"
-                                     Margin="0,0,7,0" VerticalAlignment="Center" />
-                <TextBox Grid.Column="1" Classes="search-input"
-                         x:Name="LibrarySearchInputBox"
-                         Text="{Binding SearchQuery, Mode=TwoWay}"
-                         PlaceholderText="Browse IMDb movies &amp; series…"
-                         FontSize="12.5" VerticalAlignment="Center"
-                         KeyDown="LibrarySearchInputBox_OnKeyDown" />
-                <Button Grid.Column="2" Classes="nav-item icon-only" Width="26" Height="26" CornerRadius="13"
-                        IsVisible="{Binding HasSearchQuery}"
-                        Command="{Binding ClearCatalogSearchCommand}"
-                        ToolTip.Tip="Clear catalog search">
-                  <controls:LucideIcon Kind="x" Size="12" Foreground="{DynamicResource TextMutedBrush}" />
-                </Button>
-                <Button Grid.Column="3" Classes="accent-btn" Height="30" CornerRadius="999" Padding="13,0" Margin="4,0,0,0"
-                        Command="{Binding SearchCatalogCommand}">
-                  <TextBlock Text="Find" FontSize="11.5" FontWeight="SemiBold" />
-                </Button>
-              </Grid>
-            </Border>
-
-            <Button Classes="subtle-btn" Height="38" Width="38" CornerRadius="19" Padding="0"
-                    Command="{Binding RefreshCatalogCommand}"
-                    ToolTip.Tip="Refresh IMDb catalog">
-              <controls:LucideIcon Kind="refresh-cw" Size="15" Foreground="{DynamicResource TextPrimaryBrush}" />
+        <Border Grid.Column="1" Classes="segmented">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="seg-toggle-btn" Classes.selected="{Binding IsFilterMovie}"
+                    Command="{Binding SetFilterCommand}" CommandParameter="Movie">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <controls:LucideIcon Kind="film" Size="13" Foreground="{Binding $parent[Button].Foreground}" />
+                <TextBlock Text="Movies" />
+              </StackPanel>
+            </Button>
+            <Button Classes="seg-toggle-btn" Classes.selected="{Binding IsFilterSeries}"
+                    Command="{Binding SetFilterCommand}" CommandParameter="Series">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <controls:LucideIcon Kind="tv" Size="13" Foreground="{Binding $parent[Button].Foreground}" />
+                <TextBlock Text="Series" />
+              </StackPanel>
             </Button>
           </StackPanel>
-        </Grid>
-      </Border>
+        </Border>
 
-      <!-- Main Vertical Scrollable Library (Zero Horizontal Scrollbars, Dynamic Loading on Scroll) -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Classes="search-capsule" Width="300">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+              <controls:LucideIcon Grid.Column="0" Kind="search" Size="14"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="0,0,8,0" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1" Classes="search-input"
+                       x:Name="LibrarySearchInputBox"
+                       Text="{Binding SearchQuery, Mode=TwoWay}"
+                       PlaceholderText="Browse IMDb movies &amp; series…"
+                       FontSize="{StaticResource FontSizeBody}" VerticalAlignment="Center"
+                       KeyDown="LibrarySearchInputBox_OnKeyDown" />
+              <Button Grid.Column="2" Classes="nav-item icon-only" Width="26" Height="26" CornerRadius="13"
+                      IsVisible="{Binding HasSearchQuery}"
+                      Command="{Binding ClearCatalogSearchCommand}"
+                      ToolTip.Tip="Clear catalog search">
+                <controls:LucideIcon Kind="x" Size="12" Foreground="{DynamicResource TextMutedBrush}" />
+              </Button>
+              <Button Grid.Column="3" Classes="accent-btn" Height="30" CornerRadius="{StaticResource RadiusPill}" Padding="14,0" Margin="4,0,0,0"
+                      Command="{Binding SearchCatalogCommand}">
+                <TextBlock Text="Find" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" />
+              </Button>
+            </Grid>
+          </Border>
+
+          <Button Classes="subtle-btn" Height="38" Width="38" CornerRadius="{StaticResource RadiusPill}" Padding="0"
+                  Command="{Binding RefreshCatalogCommand}"
+                  ToolTip.Tip="Refresh IMDb catalog">
+            <controls:LucideIcon Kind="refresh-cw" Size="15" Foreground="{DynamicResource TextPrimaryBrush}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- Vertical library feed (no horizontal scrolling, loads more near the bottom) -->
       <ScrollViewer Grid.Row="1"
                     x:Name="LibraryScrollViewer"
                     VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled"
                     ScrollChanged="LibraryScrollViewer_OnScrollChanged">
-        <StackPanel Spacing="26" Margin="0,2,10,20">
+        <StackPanel Spacing="32" Margin="28,4,28,24">
 
-          <!-- Subtle Loading Status Strip -->
-          <Border Classes="card-surface" Padding="14,10" CornerRadius="12" IsVisible="{Binding IsLoading}">
+          <!-- Loading strip -->
+          <Border Classes="card-surface" Padding="14,10" CornerRadius="{StaticResource RadiusMd}" IsVisible="{Binding IsLoading}">
             <Grid ColumnDefinitions="Auto,*">
               <ProgressBar IsIndeterminate="True" Width="130" MinWidth="0" Height="4"
                            Margin="0,0,12,0" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" FontSize="12"
-                         Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Classes="t-small" VerticalAlignment="Center" />
             </Grid>
           </Border>
 
-          <!-- SEARCH CATALOG RESULTS MODE -->
-          <StackPanel Spacing="14" IsVisible="{Binding IsSearchMode}">
+          <!-- Catalog search results -->
+          <StackPanel Spacing="18" IsVisible="{Binding IsSearchMode}">
             <Grid ColumnDefinitions="Auto,*,Auto">
-              <Button Grid.Column="0" Classes="pill-btn" Padding="12,6" Margin="0,0,12,0"
+              <Button Grid.Column="0" Classes="pill-btn" Padding="12,6" Margin="0,0,14,0"
                       Command="{Binding ClearCatalogSearchCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                  <controls:LucideIcon Kind="arrow-left" Size="13" Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <controls:LucideIcon Kind="arrow-left" Size="13" Foreground="{Binding $parent[Button].Foreground}" />
                   <TextBlock Text="Back to Library" />
                 </StackPanel>
               </Button>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <TextBlock Text="{Binding SearchModeTitle}" FontSize="17" FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding SearchModeTitle}" Classes="section-title" />
                 <Border Classes="section-count-pill" IsVisible="{Binding HasSearchResults}">
-                  <TextBlock Text="{Binding SearchResultsCount}" Classes="mono-stat" FontSize="10.5"
-                             Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBlock Text="{Binding SearchResultsCount}" Classes="section-count-text" />
                 </Border>
               </StackPanel>
               <ProgressBar Grid.Column="2" IsIndeterminate="True" Width="90" MinWidth="0" Height="4"
                            IsVisible="{Binding IsSearchingCatalog}" VerticalAlignment="Center" />
             </Grid>
 
-            <Border Classes="card-surface" Padding="36" CornerRadius="16" IsVisible="{Binding ShowEmptySearchState}">
+            <Border Classes="empty-state" IsVisible="{Binding ShowEmptySearchState}">
               <StackPanel Spacing="8" HorizontalAlignment="Center">
                 <controls:LucideIcon Kind="library" Size="30" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
-                <TextBlock Text="No matching IMDb titles found in this category" FontSize="15" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
+                <TextBlock Text="No matching IMDb titles found in this category" Classes="t-subtitle" HorizontalAlignment="Center" />
                 <TextBlock Text="Try switching the Movies/Series toggle, searching another title, or using Search for direct torrent lookups."
-                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                           Classes="t-small" HorizontalAlignment="Center" />
               </StackPanel>
             </Border>
 
-            <ItemsControl ItemsSource="{Binding FilteredSearchResults}"
+            <ItemsControl Classes="poster-grid"
+                          ItemsSource="{Binding FilteredSearchResults}"
                           IsVisible="{Binding HasSearchResults}"
-                          ItemTemplate="{StaticResource LibraryPosterCardTemplate}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <WrapPanel Orientation="Horizontal" />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-            </ItemsControl>
+                          ItemTemplate="{StaticResource LibraryPosterCardTemplate}"
+                          ItemsPanel="{StaticResource PosterGridPanel}" />
           </StackPanel>
 
-          <!-- LINEAR VERTICAL SECTIONS (Consistent across Movies and Series, No Horizontal Scrolling) -->
-          <StackPanel Spacing="28" IsVisible="{Binding !IsSearchMode}">
+          <!-- Library home sections -->
+          <StackPanel Spacing="36" IsVisible="{Binding !IsSearchMode}">
 
-            <!-- 0. FEATURED SPOTLIGHT HERO BANNER -->
-            <Border Classes="spotlight-card" Height="238" ClipToBounds="True"
-                    IsVisible="{Binding HasSpotlight}"
-                    Background="{Binding SpotlightProceduralCover.BackgroundBrush}">
+            <!-- Featured Spotlight hero -->
+            <ContentControl Classes="spotlight-card" Height="300"
+                            IsVisible="{Binding HasSpotlight}"
+                            Background="{Binding SpotlightProceduralCover.BackgroundBrush}">
               <Panel>
-                <!-- Ambient Backdrop Artwork -->
                 <Image Source="{Binding SpotlightBackdropBitmap}"
                        IsVisible="{Binding HasSpotlightBackdrop}"
                        Stretch="UniformToFill"
-                       Opacity="0.62"
+                       Opacity="0.8"
                        IsHitTestVisible="False" />
                 <Image Source="{Binding SpotlightCard.PosterBitmap}"
                        IsVisible="{Binding HasSpotlightPosterFallback}"
                        Stretch="UniformToFill"
-                       Opacity="0.28"
+                       Opacity="0.3"
                        IsHitTestVisible="False" />
+                <Border Background="{DynamicResource HeroScrimHorizontalBrush}" IsHitTestVisible="False" />
+                <Border Background="{DynamicResource HeroScrimVerticalBrush}" IsHitTestVisible="False" />
 
-                <!-- Editorial Left-to-Right Dark Cinema Scrim -->
-                <Border IsHitTestVisible="False">
-                  <Border.Background>
-                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                      <GradientStop Color="#F20A0B10" Offset="0.0" />
-                      <GradientStop Color="#DD0B0C12" Offset="0.46" />
-                      <GradientStop Color="#770B0C12" Offset="0.78" />
-                      <GradientStop Color="#330B0C12" Offset="1.0" />
-                    </LinearGradientBrush>
-                  </Border.Background>
-                </Border>
-                <Border IsHitTestVisible="False">
-                  <Border.Background>
-                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                      <GradientStop Color="#330A0B10" Offset="0.0" />
-                      <GradientStop Color="#000A0B10" Offset="0.45" />
-                      <GradientStop Color="#CC0A0B10" Offset="1.0" />
-                    </LinearGradientBrush>
-                  </Border.Background>
-                </Border>
-
-                <Grid ColumnDefinitions="*,Auto" Margin="26,20,24,20" ColumnSpacing="22">
-                  <!-- Left Details & CTAs -->
-                  <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8" VerticalAlignment="Stretch">
-                    <!-- Top Spotlight Badges -->
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                      <Border Background="#E0BE123C" BorderBrush="#99FDA4AF" BorderThickness="1"
-                              CornerRadius="6" Padding="8,2.5">
-                        <TextBlock Text="{Binding SpotlightCard.Item.TypeBadge}" FontSize="9.5" FontWeight="Bold"
-                                   LetterSpacing="0.8" Foreground="#FFF1F5" />
-                      </Border>
-                      <Border Background="#E678350F" BorderBrush="#E6FACC15" BorderThickness="1"
-                              CornerRadius="6" Padding="8,2.5"
-                              IsVisible="{Binding SpotlightCard.Item.RatingBadge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                        <TextBlock Text="{Binding SpotlightCard.Item.RatingBadge}" Classes="mono-stat" FontSize="10"
-                                   FontWeight="Bold" Foreground="#FEF08A" />
-                      </Border>
-                      <TextBlock Text="{Binding SpotlightCard.Item.CardMetaLine}" FontSize="12"
-                                 Foreground="#D4D4D8" VerticalAlignment="Center" Margin="2,0,0,0" />
+                <Grid ColumnDefinitions="*,Auto" Margin="32,28,28,26" ColumnSpacing="28">
+                  <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10">
+                      <TextBlock Text="FEATURED" Classes="t-overline" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                      <Border Width="3" Height="3" CornerRadius="2" Background="{DynamicResource MediaTextMutedBrush}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding SpotlightCard.Item.TypeBadge}" Classes="t-overline" Foreground="{DynamicResource MediaTextMutedBrush}" VerticalAlignment="Center" />
                     </StackPanel>
 
-                    <!-- Title -->
                     <TextBlock Grid.Row="1" Text="{Binding SpotlightCard.Item.Name}"
-                               FontSize="27" FontWeight="Bold" LetterSpacing="-0.4"
-                               Foreground="#FFFFFF" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                               FontSize="34" FontWeight="Bold" LetterSpacing="-0.6"
+                               Foreground="{DynamicResource MediaTextBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
 
-                    <!-- Genre Pills -->
-                    <ItemsControl Grid.Row="2" ItemsSource="{Binding SpotlightGenres}"
-                                  IsVisible="{Binding SpotlightGenres.Count}">
-                      <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                          <StackPanel Orientation="Horizontal" Spacing="6" />
-                        </ItemsPanelTemplate>
-                      </ItemsControl.ItemsPanel>
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="x:String">
-                          <Border Background="#22FFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1"
-                                  CornerRadius="999" Padding="9,2.5">
-                            <TextBlock Text="{Binding}" FontSize="10.5" FontWeight="Medium" Foreground="#E4E4E7" />
-                          </Border>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10">
+                      <Border Classes="rating-chip"
+                              IsVisible="{Binding SpotlightCard.Item.RatingBadge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{Binding SpotlightCard.Item.RatingBadge}" Classes="rating-chip-text" />
+                      </Border>
+                      <TextBlock Text="{Binding SpotlightCard.Item.CardMetaLine}" FontSize="{StaticResource FontSizeBody}"
+                                 Foreground="{DynamicResource MediaTextMutedBrush}" VerticalAlignment="Center" />
+                      <ItemsControl ItemsSource="{Binding SpotlightGenres}" VerticalAlignment="Center"
+                                    IsVisible="{Binding SpotlightGenres.Count}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="6" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String">
+                            <Border Classes="glass-chip">
+                              <TextBlock Text="{Binding}" Classes="glass-chip-text" />
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
 
-                    <!-- Synopsis -->
                     <TextBlock Grid.Row="3" Text="{Binding SpotlightCard.Item.Description}"
-                               FontSize="12.5" LineHeight="18" Foreground="#C4C4CC"
+                               FontSize="14" LineHeight="21" Foreground="{DynamicResource MediaTextMutedBrush}"
                                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
-                               MaxWidth="620" HorizontalAlignment="Left" VerticalAlignment="Top"
+                               MaxWidth="640" HorizontalAlignment="Left" VerticalAlignment="Top"
                                IsVisible="{Binding SpotlightCard.Item.HasDescription}" />
 
-                    <!-- Action Bar + Spotlight Switcher -->
                     <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Bottom">
-                      <Button Grid.Column="0" Classes="accent-btn" Height="36" CornerRadius="10" Padding="18,0"
+                      <Button Grid.Column="0" Classes="accent-btn" Height="40" Padding="20,0"
                               Command="{Binding OpenSpotlightDetailsCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                          <controls:LucideIcon Kind="play" Size="14" Foreground="#FFFFFF" />
-                          <TextBlock Text="View Torrents &amp; Play" FontSize="12.5" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <controls:LucideIcon Kind="play" Size="15" Foreground="{DynamicResource OnAccentBrush}" />
+                          <TextBlock Text="View Torrents &amp; Play" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" />
                         </StackPanel>
                       </Button>
 
-                      <Button Grid.Column="1" Classes="tile-blue-btn" Height="36" Padding="14,0"
+                      <Button Grid.Column="1" Classes="glass-btn" Height="40" Padding="16,0"
                               Classes.saved="{Binding SpotlightCard.Item.IsInWatchlist}"
                               Command="{Binding ToggleSpotlightWatchlistCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <controls:LucideIcon Kind="{Binding SpotlightWatchlistIcon}" Size="14" Foreground="#FFFFFF" />
-                          <TextBlock Text="{Binding SpotlightWatchlistLabel}" FontSize="12" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                          <controls:LucideIcon Kind="{Binding SpotlightWatchlistIcon}" Size="15" Foreground="{DynamicResource MediaTextBrush}" />
+                          <TextBlock Text="{Binding SpotlightWatchlistLabel}" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" />
                         </StackPanel>
                       </Button>
 
-                      <!-- Prev / Index / Next Spotlight Switcher -->
                       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
                                   IsVisible="{Binding HasMultipleSpotlights}">
-                        <Button Classes="subtle-btn" Width="30" Height="30" CornerRadius="15" Padding="0"
+                        <Button Classes="glass-btn round" Width="32" Height="32" Padding="0"
                                 Command="{Binding PrevSpotlightCommand}" ToolTip.Tip="Previous featured title">
-                          <controls:LucideIcon Kind="chevron-left" Size="14" Foreground="#FAFAFA" />
+                          <controls:LucideIcon Kind="chevron-left" Size="15" Foreground="{DynamicResource MediaTextBrush}" />
                         </Button>
-                        <TextBlock Text="{Binding SpotlightPositionLabel}" Classes="mono-stat" FontSize="11"
-                                   Foreground="#D4D4D8" VerticalAlignment="Center" MinWidth="36" TextAlignment="Center" />
-                        <Button Classes="subtle-btn" Width="30" Height="30" CornerRadius="15" Padding="0"
+                        <TextBlock Text="{Binding SpotlightPositionLabel}" Classes="mono-stat"
+                                   Foreground="{DynamicResource MediaTextMutedBrush}" VerticalAlignment="Center" MinWidth="40" TextAlignment="Center" />
+                        <Button Classes="glass-btn round" Width="32" Height="32" Padding="0"
                                 Command="{Binding NextSpotlightCommand}" ToolTip.Tip="Next featured title">
-                          <controls:LucideIcon Kind="chevron-right" Size="14" Foreground="#FAFAFA" />
+                          <controls:LucideIcon Kind="chevron-right" Size="15" Foreground="{DynamicResource MediaTextBrush}" />
                         </Button>
                       </StackPanel>
                     </Grid>
                   </Grid>
 
-                  <!-- Right Poster Frame Preview -->
-                  <Border Grid.Column="1" Width="134" Height="198" CornerRadius="12" ClipToBounds="True"
-                          BorderBrush="#44FFFFFF" BorderThickness="1" VerticalAlignment="Center"
-                          Background="#14151C" BoxShadow="0 12 28 0 #AA000000">
-                    <Button Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                            Command="{Binding OpenSpotlightDetailsCommand}">
+                  <Button Grid.Column="1" Classes="poster-hit" VerticalAlignment="Center"
+                          Command="{Binding OpenSpotlightDetailsCommand}">
+                    <ContentControl Classes="poster-frame hero-poster">
                       <Panel>
                         <controls:ProceduralPosterView Cover="{Binding SpotlightProceduralCover}"
                                                        IsCompact="True"
@@ -390,334 +341,147 @@
                         <Image Source="{Binding SpotlightCard.PosterBitmap}" Stretch="UniformToFill"
                                IsVisible="{Binding SpotlightCard.HasPosterBitmap}" />
                       </Panel>
-                    </Button>
-                  </Border>
+                    </ContentControl>
+                  </Button>
                 </Grid>
               </Panel>
-            </Border>
+            </ContentControl>
 
-            <!-- 1. CONTINUE WATCHING · RECENTLY WATCHED -->
-            <StackPanel Spacing="14" IsVisible="{Binding HasContinueWatching}">
-              <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="10">
-                <Border Grid.Column="0" Width="3.5" Height="17" CornerRadius="2"
-                        Background="#3B82F6" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="Continue Watching" FontSize="16" FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                <Border Grid.Column="2" Classes="section-count-pill">
-                  <TextBlock Text="{Binding ContinueWatchingCount}" Classes="mono-stat" FontSize="10.5"
-                             Foreground="{DynamicResource TextSecondaryBrush}" />
+            <!-- Continue Watching -->
+            <StackPanel Spacing="16" IsVisible="{Binding HasContinueWatching}">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="Continue Watching" Classes="section-title" />
+                <Border Classes="section-count-pill">
+                  <TextBlock Text="{Binding ContinueWatchingCount}" Classes="section-count-text" />
                 </Border>
-                <Border Grid.Column="3" Height="1" Background="#1AFFFFFF" VerticalAlignment="Center" Margin="6,0,0,0" />
-              </Grid>
-
-              <ItemsControl ItemsSource="{Binding ContinueWatching}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <WrapPanel Orientation="Horizontal" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:WatchHistoryCardViewModel">
-                    <Border Classes="library-tile" ClipToBounds="True" Margin="0,0,15,16">
-                      <Grid RowDefinitions="*,78,Auto">
-                        <!-- Row 0: Poster Zone (Green) + Red Type + Yellow Rating + Hover Remove -->
-                        <Panel Grid.Row="0" Background="{DynamicResource SurfaceElevatedBrush}">
-                          <Button Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenWatchHistoryDetailsCommand}"
-                                  CommandParameter="{Binding}">
-                            <Panel>
-                              <controls:ProceduralPosterView Cover="{Binding ProceduralCover}"
-                                                             IsVisible="{Binding ShowProceduralCover}" />
-                              <controls:LucideIcon Kind="film" Size="30" Foreground="{DynamicResource TextMutedBrush}"
-                                                   IsVisible="{Binding ShowPosterLoadingPlaceholder}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                              <Image Source="{Binding PosterBitmap}" Stretch="UniformToFill"
-                                     IsVisible="{Binding HasPosterBitmap}" />
-
-                              <Border VerticalAlignment="Top" Height="56" IsHitTestVisible="False">
-                                <Border.Background>
-                                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                                    <GradientStop Color="#9907070A" Offset="0" />
-                                    <GradientStop Color="#0007070A" Offset="1" />
-                                  </LinearGradientBrush>
-                                </Border.Background>
-                              </Border>
-
-                              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="9"
-                                    VerticalAlignment="Top" IsHitTestVisible="False">
-                                <Border Grid.Column="0"
-                                        Background="#E0BE123C" BorderBrush="#99FDA4AF" BorderThickness="1"
-                                        CornerRadius="6" Padding="7,2.5">
-                                  <TextBlock Text="{Binding Entry.TypeBadge}" FontSize="9" FontWeight="Bold"
-                                             LetterSpacing="0.7" Foreground="#FFF1F5" />
-                                </Border>
-
-                                <Border Grid.Column="2"
-                                        IsVisible="{Binding Entry.RatingBadge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                        Background="#E678350F" BorderBrush="#E6FACC15" BorderThickness="1"
-                                        CornerRadius="6" Padding="7,2.5">
-                                  <TextBlock Text="{Binding Entry.RatingBadge}" Classes="mono-stat" FontSize="10"
-                                             FontWeight="Bold" Foreground="#FEF08A" />
-                                </Border>
-                              </Grid>
-                            </Panel>
-                          </Button>
-
-                          <!-- Subtle Remove Button Appearing Cleanly on Card Hover -->
-                          <Button Classes="subtle-btn tile-hover-close"
-                                  Width="26" Height="26" CornerRadius="13" Padding="0"
-                                  HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8"
-                                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveWatchHistoryCommand}"
-                                  CommandParameter="{Binding}"
-                                  ToolTip.Tip="Remove from Continue Watching">
-                            <controls:LucideIcon Kind="x" Size="12" Foreground="#FAFAFA" />
-                          </Button>
-                        </Panel>
-
-                        <!-- Row 1: Frosted Grey Footer (Title, Year · Runtime, Timestamp, Jewel Blue Resume Button) -->
-                        <Border Grid.Row="1" BorderBrush="#26FFFFFF" BorderThickness="0,1,0,0" Padding="11,6">
-                          <Border.Background>
-                            <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                              <GradientStop Color="#1F212C" Offset="0" />
-                              <GradientStop Color="#16171F" Offset="1" />
-                            </LinearGradientBrush>
-                          </Border.Background>
-                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9" VerticalAlignment="Center">
-                            <Button Grid.Column="0" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                    Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenWatchHistoryDetailsCommand}"
-                                    CommandParameter="{Binding}">
-                              <StackPanel Spacing="1.5" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Entry.Title}" FontSize="12.5" FontWeight="SemiBold"
-                                           Foreground="#FAFAFA" TextTrimming="CharacterEllipsis"
-                                           ToolTip.Tip="{Binding Entry.Title}" />
-                                <TextBlock Text="{Binding Entry.CardFooterMeta}" FontSize="10.5"
-                                           Foreground="#A1A1AA" TextTrimming="CharacterEllipsis"
-                                           IsVisible="{Binding Entry.CardFooterMeta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                <TextBlock Text="{Binding Entry.TimestampBadgeLine}" Classes="mono-stat" FontSize="10"
-                                           FontWeight="SemiBold" Foreground="#60A5FA" TextTrimming="CharacterEllipsis" />
-                              </StackPanel>
-                            </Button>
-
-                            <!-- Blue Zone: Resume Playing -->
-                            <Button Grid.Column="1" Classes="tile-blue-btn"
-                                    Width="38" Height="38"
-                                    Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ResumeWatchHistoryCommand}"
-                                    CommandParameter="{Binding}"
-                                    ToolTip.Tip="Resume Playing">
-                              <controls:LucideIcon Kind="play" Size="15" Foreground="#FFFFFF" Margin="2,0,0,0" />
-                            </Button>
-                          </Grid>
-                        </Border>
-
-                        <!-- Row 2: Sleek Bottom Progress Bar -->
-                        <ProgressBar Grid.Row="2" Minimum="0" Maximum="100" Value="{Binding Entry.ProgressPercent}"
-                                     MinWidth="0" Height="4" CornerRadius="2" Margin="9,2,9,5"
-                                     Background="#2AFFFFFF" HorizontalAlignment="Stretch">
-                          <ProgressBar.Foreground>
-                            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                              <GradientStop Color="#2563EB" Offset="0" />
-                              <GradientStop Color="#60A5FA" Offset="1" />
-                            </LinearGradientBrush>
-                          </ProgressBar.Foreground>
-                        </ProgressBar>
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+              </StackPanel>
+              <ItemsControl Classes="poster-grid"
+                            ItemsSource="{Binding ContinueWatching}"
+                            ItemTemplate="{StaticResource ContinueWatchingCardTemplate}"
+                            ItemsPanel="{StaticResource PosterGridPanel}" />
             </StackPanel>
 
-            <!-- 2. MY WATCHLIST -->
-            <StackPanel Spacing="14" IsVisible="{Binding HasWatchlist}">
-              <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="10">
-                <Border Grid.Column="0" Width="3.5" Height="17" CornerRadius="2"
-                        Background="#60A5FA" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="My Watchlist" FontSize="16" FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                <Border Grid.Column="2" Classes="section-count-pill">
-                  <TextBlock Text="{Binding WatchlistCount}" Classes="mono-stat" FontSize="10.5"
-                             Foreground="{DynamicResource TextSecondaryBrush}" />
+            <!-- My Watchlist -->
+            <StackPanel Spacing="16" IsVisible="{Binding HasWatchlist}">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="My Watchlist" Classes="section-title" />
+                <Border Classes="section-count-pill">
+                  <TextBlock Text="{Binding WatchlistCount}" Classes="section-count-text" />
                 </Border>
-                <Border Grid.Column="3" Height="1" Background="#1AFFFFFF" VerticalAlignment="Center" Margin="6,0,0,0" />
-              </Grid>
-
-              <ItemsControl ItemsSource="{Binding FilteredWatchlistCards}"
-                            ItemTemplate="{StaticResource LibraryPosterCardTemplate}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <WrapPanel Orientation="Horizontal" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-              </ItemsControl>
+              </StackPanel>
+              <ItemsControl Classes="poster-grid"
+                            ItemsSource="{Binding FilteredWatchlistCards}"
+                            ItemTemplate="{StaticResource LibraryPosterCardTemplate}"
+                            ItemsPanel="{StaticResource PosterGridPanel}" />
             </StackPanel>
 
-            <!-- 3. RECOMMENDED BASED ON YOUR SEARCHES (Symmetrical across both Movies & Series) -->
-            <StackPanel Spacing="14" IsVisible="{Binding HasFromSearchCards}">
-              <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="10">
-                <Border Grid.Column="0" Width="3.5" Height="17" CornerRadius="2"
-                        Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding SearchShelfTitle}" FontSize="16" FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                <Border Grid.Column="2" Classes="section-count-pill">
-                  <TextBlock Text="{Binding FromSearchCount}" Classes="mono-stat" FontSize="10.5"
-                             Foreground="{DynamicResource TextSecondaryBrush}" />
+            <!-- Recommended based on your searches -->
+            <StackPanel Spacing="16" IsVisible="{Binding HasFromSearchCards}">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="{Binding SearchShelfTitle}" Classes="section-title" />
+                <Border Classes="section-count-pill">
+                  <TextBlock Text="{Binding FromSearchCount}" Classes="section-count-text" />
                 </Border>
-                <Border Grid.Column="3" Height="1" Background="#1AFFFFFF" VerticalAlignment="Center" Margin="6,0,0,0" />
-              </Grid>
-
-              <ItemsControl ItemsSource="{Binding FilteredFromSearchCards}"
-                            ItemTemplate="{StaticResource LibraryPosterCardTemplate}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <WrapPanel Orientation="Horizontal" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-              </ItemsControl>
+              </StackPanel>
+              <ItemsControl Classes="poster-grid"
+                            ItemsSource="{Binding FilteredFromSearchCards}"
+                            ItemTemplate="{StaticResource LibraryPosterCardTemplate}"
+                            ItemsPanel="{StaticResource PosterGridPanel}" />
             </StackPanel>
 
-            <!-- 4. RECOMMENDED MOVIES (Shown when Movies toggle is active, dynamically loads more on vertical scroll) -->
-            <StackPanel Spacing="14" IsVisible="{Binding HasMovieCards}">
-              <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="10">
-                <Border Grid.Column="0" Width="3.5" Height="17" CornerRadius="2"
-                        Background="#F59E0B" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding MoviesShelfTitle}" FontSize="16" FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                <Border Grid.Column="2" Classes="section-count-pill">
-                  <TextBlock Text="{Binding MoviesCount}" Classes="mono-stat" FontSize="10.5"
-                             Foreground="{DynamicResource TextSecondaryBrush}" />
+            <!-- Recommended movies (Movies toggle; loads more on scroll) -->
+            <StackPanel Spacing="16" IsVisible="{Binding HasMovieCards}">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="{Binding MoviesShelfTitle}" Classes="section-title" />
+                <Border Classes="section-count-pill">
+                  <TextBlock Text="{Binding MoviesCount}" Classes="section-count-text" />
                 </Border>
-                <Border Grid.Column="3" Height="1" Background="#1AFFFFFF" VerticalAlignment="Center" Margin="6,0,0,0" />
-              </Grid>
-
-              <ItemsControl ItemsSource="{Binding FilteredMovieCards}"
-                            ItemTemplate="{StaticResource LibraryPosterCardTemplate}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <WrapPanel Orientation="Horizontal" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-              </ItemsControl>
+              </StackPanel>
+              <ItemsControl Classes="poster-grid"
+                            ItemsSource="{Binding FilteredMovieCards}"
+                            ItemTemplate="{StaticResource LibraryPosterCardTemplate}"
+                            ItemsPanel="{StaticResource PosterGridPanel}" />
             </StackPanel>
 
-            <!-- 5. RECOMMENDED SERIES (Shown when Series toggle is active, dynamically loads more on vertical scroll) -->
-            <StackPanel Spacing="14" IsVisible="{Binding HasSeriesCards}">
-              <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="10">
-                <Border Grid.Column="0" Width="3.5" Height="17" CornerRadius="2"
-                        Background="#F59E0B" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding SeriesShelfTitle}" FontSize="16" FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                <Border Grid.Column="2" Classes="section-count-pill">
-                  <TextBlock Text="{Binding SeriesCount}" Classes="mono-stat" FontSize="10.5"
-                             Foreground="{DynamicResource TextSecondaryBrush}" />
+            <!-- Recommended series (Series toggle; loads more on scroll) -->
+            <StackPanel Spacing="16" IsVisible="{Binding HasSeriesCards}">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="{Binding SeriesShelfTitle}" Classes="section-title" />
+                <Border Classes="section-count-pill">
+                  <TextBlock Text="{Binding SeriesCount}" Classes="section-count-text" />
                 </Border>
-                <Border Grid.Column="3" Height="1" Background="#1AFFFFFF" VerticalAlignment="Center" Margin="6,0,0,0" />
-              </Grid>
-
-              <ItemsControl ItemsSource="{Binding FilteredSeriesCards}"
-                            ItemTemplate="{StaticResource LibraryPosterCardTemplate}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <WrapPanel Orientation="Horizontal" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-              </ItemsControl>
+              </StackPanel>
+              <ItemsControl Classes="poster-grid"
+                            ItemsSource="{Binding FilteredSeriesCards}"
+                            ItemTemplate="{StaticResource LibraryPosterCardTemplate}"
+                            ItemsPanel="{StaticResource PosterGridPanel}" />
             </StackPanel>
           </StackPanel>
 
-          <!-- Dynamic Scroll Pagination Loader -->
-          <Border Background="#16171F" BorderBrush="#24FFFFFF" BorderThickness="1"
-                  CornerRadius="999" Padding="18,8" HorizontalAlignment="Center"
-                  Margin="0,2,0,14" IsVisible="{Binding IsLoadingMore}">
+          <!-- Pagination loader -->
+          <Border Classes="glass-chip" Padding="18,8" HorizontalAlignment="Center"
+                  Margin="0,0,0,14" IsVisible="{Binding IsLoadingMore}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <ProgressBar IsIndeterminate="True" Width="90" MinWidth="0" Height="4" VerticalAlignment="Center" />
-              <TextBlock Text="Loading more titles…" FontSize="12"
-                         Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="Loading more titles…" Classes="t-small" VerticalAlignment="Center" />
             </StackPanel>
           </Border>
         </StackPanel>
       </ScrollViewer>
     </Grid>
 
-    <!-- FULL IMDb DETAIL & ELIGIBLE TORRENTS MODAL OVERLAY -->
-    <Grid IsVisible="{Binding IsDetailOpen}" Background="#D2000000" PointerPressed="DetailBackdrop_OnPointerPressed">
-      <Border Classes="card-surface"
-              CornerRadius="18"
-              BorderBrush="#33FFFFFF"
-              MaxWidth="990"
-              MaxHeight="730"
-              Margin="28"
-              ClipToBounds="True"
-              HorizontalAlignment="Stretch"
-              VerticalAlignment="Stretch"
-              BoxShadow="0 24 64 0 #CC000000"
-              PointerPressed="DetailCard_OnPointerPressed">
+    <!-- Title detail + seeder-first torrent picker -->
+    <Grid IsVisible="{Binding IsDetailOpen}" Classes="modal-scrim" PointerPressed="DetailBackdrop_OnPointerPressed">
+      <ContentControl Classes="modal-surface"
+                      MaxWidth="1040"
+                      MaxHeight="760"
+                      Margin="32"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch"
+                      PointerPressed="DetailCard_OnPointerPressed">
         <Panel>
-          <!-- Subtle Backdrop Cover Art + Gradient Fade -->
           <Image Source="{Binding DetailBackgroundBitmap}"
                  IsVisible="{Binding HasDetailBackground}"
                  Stretch="UniformToFill"
-                 Opacity="0.22"
+                 VerticalAlignment="Top"
+                 Height="380"
+                 Opacity="0.45"
                  IsHitTestVisible="False" />
-          <Border IsHitTestVisible="False">
-            <Border.Background>
-              <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                <GradientStop Color="#990C0D12" Offset="0" />
-                <GradientStop Color="#E80C0D12" Offset="0.42" />
-                <GradientStop Color="#FC0C0D12" Offset="1" />
-              </LinearGradientBrush>
-            </Border.Background>
-          </Border>
+          <Border Background="{DynamicResource DetailBackdropFadeBrush}" IsHitTestVisible="False" />
 
-          <Grid RowDefinitions="Auto,*" Margin="24">
-            <!-- Modal Header Row -->
-            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,16">
+          <Grid RowDefinitions="Auto,*" Margin="28,22,28,24">
+            <!-- Header -->
+            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,20">
               <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Classes="pill-btn" Padding="12,5" Command="{Binding CloseDetailsCommand}">
+                <Button Classes="glass-btn round" Height="32" Padding="12,0" Command="{Binding CloseDetailsCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
-                    <controls:LucideIcon Kind="arrow-left" Size="13" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="Library" />
+                    <controls:LucideIcon Kind="arrow-left" Size="13" Foreground="{DynamicResource MediaTextBrush}" />
+                    <TextBlock Text="Library" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" />
                   </StackPanel>
                 </Button>
-                <Border Background="#E0BE123C" BorderBrush="#99FDA4AF" BorderThickness="1"
-                        CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding DetailItem.TypeBadge}" FontSize="10" FontWeight="Bold"
-                             LetterSpacing="0.8" Foreground="#FFF1F5" />
-                </Border>
-                <Border Background="#E678350F" BorderBrush="#E6FACC15" BorderThickness="1"
-                        CornerRadius="6" Padding="8,3" VerticalAlignment="Center"
-                        IsVisible="{Binding DetailItem.RatingBadge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                  <TextBlock Text="{Binding DetailItem.RatingBadge}" Classes="mono-stat" FontSize="11"
-                             FontWeight="Bold" Foreground="#FEF08A" />
-                </Border>
               </StackPanel>
 
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Classes="tile-blue-btn" Classes.saved="{Binding DetailItem.IsInWatchlist}"
-                        Height="32" CornerRadius="999" Padding="14,0" Command="{Binding ToggleDetailWatchlistCommand}">
+                <Button Classes="glass-btn round" Classes.saved="{Binding DetailItem.IsInWatchlist}"
+                        Height="32" Padding="14,0" Command="{Binding ToggleDetailWatchlistCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
-                    <controls:LucideIcon Kind="{Binding DetailWatchlistIcon}" Size="13" Foreground="#FFFFFF" />
-                    <TextBlock Text="{Binding DetailItem.WatchlistButtonLabel}" FontSize="12" FontWeight="SemiBold" />
+                    <controls:LucideIcon Kind="{Binding DetailWatchlistIcon}" Size="13" Foreground="{DynamicResource MediaTextBrush}" />
+                    <TextBlock Text="{Binding DetailItem.WatchlistButtonLabel}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" />
                   </StackPanel>
                 </Button>
-                <Button Classes="subtle-btn" Height="32" Width="32" CornerRadius="16" Padding="0"
+                <Button Classes="glass-btn round" Height="32" Width="32" Padding="0"
                         Command="{Binding CloseDetailsCommand}" ToolTip.Tip="Close (Esc)">
-                  <controls:LucideIcon Kind="x" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <controls:LucideIcon Kind="x" Size="14" Foreground="{DynamicResource MediaTextBrush}" />
                 </Button>
               </StackPanel>
             </Grid>
 
-            <!-- Scrollable IMDb Metadata + Series Episodes + Available Torrents -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <StackPanel Spacing="18" Margin="0,0,8,4">
+              <StackPanel Spacing="20" Margin="0,0,10,4">
 
-                <!-- Hero Details Row -->
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="22">
-                  <Border Grid.Column="0" Width="158" Height="234" CornerRadius="12" ClipToBounds="True"
-                          Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="#33FFFFFF" BorderThickness="1"
-                          BoxShadow="0 12 30 0 #88000000">
+                <!-- Hero row -->
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="26">
+                  <ContentControl Grid.Column="0" Classes="poster-frame detail-poster">
                     <Panel>
                       <controls:ProceduralPosterView Cover="{Binding DetailProceduralCover}"
                                                      IsVisible="{Binding ShowDetailProceduralCover}" />
@@ -727,62 +491,67 @@
                       <Image Source="{Binding DetailPosterBitmap}" Stretch="UniformToFill"
                              IsVisible="{Binding HasDetailPoster}" />
                     </Panel>
-                  </Border>
+                  </ContentControl>
 
-                  <StackPanel Grid.Column="1" Spacing="9" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding DetailItem.Name}" FontSize="26" FontWeight="Bold" LetterSpacing="-0.3"
-                               Foreground="#FFFFFF" TextWrapping="Wrap" />
+                  <StackPanel Grid.Column="1" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding DetailItem.TypeBadge}" Classes="t-overline" Foreground="{DynamicResource AccentTextBrush}" />
+                    <TextBlock Text="{Binding DetailItem.Name}" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6"
+                               Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
 
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding DetailItem.SummaryLine}" FontSize="12.5"
-                                 Foreground="{DynamicResource TextSecondaryBrush}" />
-                      <TextBlock Text="{Binding DetailItem.Country}" FontSize="12"
-                                 Foreground="{DynamicResource TextMutedBrush}"
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <Border Classes="rating-chip"
+                              IsVisible="{Binding DetailItem.RatingBadge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{Binding DetailItem.RatingBadge}" Classes="rating-chip-text" />
+                      </Border>
+                      <TextBlock Text="{Binding DetailItem.SummaryLine}" FontSize="{StaticResource FontSizeBody}"
+                                 Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding DetailItem.Country}" FontSize="{StaticResource FontSizeBody}"
+                                 Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
                                  IsVisible="{Binding DetailItem.Country, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
 
-                    <TextBlock Text="{Binding DetailItem.GenresLine}" FontSize="12" FontWeight="SemiBold"
-                               Foreground="{DynamicResource AccentTextBrush}"
+                    <TextBlock Text="{Binding DetailItem.GenresLine}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
                                IsVisible="{Binding DetailItem.GenresLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-                    <TextBlock Text="{Binding DetailItem.Description}" FontSize="13" LineHeight="19.5"
-                               Foreground="#D4D4D8" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding DetailItem.Description}" FontSize="14" LineHeight="21"
+                               Foreground="{DynamicResource TextBodyBrush}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"
                                IsVisible="{Binding DetailItem.Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-                    <TextBlock Text="{Binding DetailItem.CreditsLine}" FontSize="12"
+                    <TextBlock Text="{Binding DetailItem.CreditsLine}" FontSize="{StaticResource FontSizeSmall}"
                                Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"
                                IsVisible="{Binding DetailItem.CreditsLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-                    <TextBlock Text="{Binding DetailItem.Awards}" FontSize="11.5"
+                    <TextBlock Text="{Binding DetailItem.Awards}" FontSize="{StaticResource FontSizeSmall}"
                                Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap"
                                IsVisible="{Binding DetailItem.Awards, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-                    <!-- Primary Action Bar: Stream + Download + Search Raw -->
+                    <!-- Actions: Stream (primary), Download, Search raw -->
                     <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
-                      <Button Classes="accent-btn" Height="40" CornerRadius="10" Padding="20,0"
+                      <Button Classes="accent-btn" Height="42" Padding="22,0"
                               IsEnabled="{Binding !IsStartingPlayback}"
                               Command="{Binding PlayFromDetailCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                          <controls:LucideIcon Kind="play" Size="15" Foreground="#FFFFFF" />
-                          <TextBlock Text="{Binding DetailPlayButtonText}" FontSize="13" FontWeight="SemiBold" />
+                          <controls:LucideIcon Kind="play" Size="15" Foreground="{DynamicResource OnAccentBrush}" />
+                          <TextBlock Text="{Binding DetailPlayButtonText}" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" />
                         </StackPanel>
                       </Button>
 
-                      <Button Classes="subtle-btn" Height="40" CornerRadius="10" Padding="15,0"
+                      <Button Classes="subtle-btn" Height="42" Padding="16,0"
                               Command="{Binding DownloadFromDetailCommand}"
                               ToolTip.Tip="Download highest-seeded matching torrent directly to Downloads">
                         <StackPanel Orientation="Horizontal" Spacing="7">
                           <controls:LucideIcon Kind="download" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
-                          <TextBlock Text="Download" FontSize="12.5" FontWeight="SemiBold" />
+                          <TextBlock Text="Download" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" />
                         </StackPanel>
                       </Button>
 
-                      <Button Classes="subtle-btn" Height="40" CornerRadius="10" Padding="15,0"
+                      <Button Classes="subtle-btn" Height="42" Padding="16,0"
                               Command="{Binding SearchRawTorrentsFromDetailCommand}"
                               ToolTip.Tip="Open this title in the Search tab to see all public torrent listings">
                         <StackPanel Orientation="Horizontal" Spacing="7">
                           <controls:LucideIcon Kind="search" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
-                          <TextBlock Text="Search Raw Torrents" FontSize="12" />
+                          <TextBlock Text="Search Raw Torrents" FontSize="{StaticResource FontSizeBody}" />
                         </StackPanel>
                       </Button>
 
@@ -792,12 +561,12 @@
                   </StackPanel>
                 </Grid>
 
-                <!-- Series Season & Episode Selector -->
-                <Border Classes="card-surface" CornerRadius="14" Padding="16" IsVisible="{Binding IsDetailSeries}">
+                <!-- Seasons & episodes -->
+                <Border Classes="section-surface" IsVisible="{Binding IsDetailSeries}">
                   <StackPanel Spacing="12">
-                    <Grid ColumnDefinitions="Auto,*,Auto">
-                      <TextBlock Grid.Column="0" Text="Seasons &amp; Episodes" FontSize="14" FontWeight="Bold"
-                                 Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <Grid ColumnDefinitions="Auto,*">
+                      <TextBlock Grid.Column="0" Text="Seasons &amp; Episodes" Classes="t-subtitle"
+                                 VerticalAlignment="Center" Margin="0,0,14,0" />
                       <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <ItemsControl ItemsSource="{Binding AvailableSeasons}">
                           <ItemsControl.ItemsPanel>
@@ -816,7 +585,7 @@
                                     <Binding Path="$parent[UserControl].((vm:LibraryViewModel)DataContext).SelectedSeason" />
                                   </MultiBinding>
                                 </Classes.selected>
-                                <TextBlock Text="{Binding StringFormat='Season {0}'}" FontSize="11.5" />
+                                <TextBlock Text="{Binding StringFormat='Season {0}'}" FontSize="{StaticResource FontSizeSmall}" />
                               </Button>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
@@ -824,7 +593,7 @@
                       </ScrollViewer>
                     </Grid>
 
-                    <ScrollViewer MaxHeight="196" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                    <ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                   IsVisible="{Binding HasDetailSeasons}">
                       <ItemsControl ItemsSource="{Binding SeasonEpisodes}">
                         <ItemsControl.ItemTemplate>
@@ -832,27 +601,22 @@
                             <Button Classes="subtle-btn playlist-item"
                                     Classes.current="{Binding IsSelected}"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                    Margin="0,0,0,6" Padding="12,8" CornerRadius="10"
+                                    Margin="0,0,0,6" Padding="12,9" CornerRadius="{StaticResource RadiusSm}"
                                     Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).SelectEpisodeRowCommand}"
                                     CommandParameter="{Binding}">
-                              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                                <Border Grid.Column="0" Background="{DynamicResource AccentSoftBrush}"
-                                        CornerRadius="6" Padding="7,2.5" VerticalAlignment="Center">
-                                  <TextBlock Text="{Binding CodeLabel}" Classes="mono-stat" FontSize="11"
-                                             FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" />
-                                </Border>
+                              <Grid ColumnDefinitions="64,*,Auto" ColumnSpacing="12">
+                                <TextBlock Grid.Column="0" Text="{Binding CodeLabel}" Classes="mono-stat"
+                                           FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                  <TextBlock Text="{Binding DisplayTitle}" FontSize="12.5" FontWeight="SemiBold"
+                                  <TextBlock Text="{Binding DisplayTitle}" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold"
                                              Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                                   <TextBlock Text="{Binding Overview}" IsVisible="{Binding HasOverview}"
-                                             FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                             FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource TextMutedBrush}"
                                              MaxLines="1" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
-                                <Border Grid.Column="2" IsVisible="{Binding IsWatchedOrCurrent}"
-                                        Background="{DynamicResource SuccessSoftBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}"
-                                        BorderThickness="1" CornerRadius="5" Padding="6,2" VerticalAlignment="Center">
-                                  <TextBlock Text="LAST" FontSize="9.5" FontWeight="Bold"
-                                             Foreground="{DynamicResource SuccessTextBrush}" />
+                                <Border Grid.Column="2" IsVisible="{Binding IsWatchedOrCurrent}" Classes="status-badge state-completed"
+                                        VerticalAlignment="Center">
+                                  <TextBlock Text="LAST WATCHED" FontSize="9.5" FontWeight="Bold" LetterSpacing="0.6" />
                                 </Border>
                               </Grid>
                             </Button>
@@ -863,58 +627,59 @@
                   </StackPanel>
                 </Border>
 
-                <!-- Available Torrents (Sorted by Highest Seeder Count Across All Qualities, Resolutions & File Sizes) -->
-                <Border Classes="card-surface" CornerRadius="14" Padding="16">
-                  <StackPanel Spacing="12">
+                <!-- Available torrents, highest seeders first -->
+                <Border Classes="section-surface">
+                  <StackPanel Spacing="10">
                     <Grid ColumnDefinitions="*,Auto,Auto">
                       <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Text="Available Torrents · Highest Seeders First" FontSize="14.5" FontWeight="Bold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="{Binding TorrentResolutionStatus}" FontSize="11.5"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="Available Torrents" Classes="t-subtitle" />
+                        <TextBlock Text="{Binding TorrentResolutionStatus}" Classes="t-small"
+                                   IsVisible="{Binding TorrentResolutionStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       </StackPanel>
                       <ProgressBar Grid.Column="1" IsIndeterminate="True" Width="80" MinWidth="0" Height="4"
                                    IsVisible="{Binding IsResolvingTorrents}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                      <Button Grid.Column="2" Classes="subtle-btn" Height="32" CornerRadius="8" Padding="11,0"
+                      <Button Grid.Column="2" Classes="subtle-btn" Height="32" Padding="11,0"
                               Command="{Binding RefreshEligibleTorrentsCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
                           <controls:LucideIcon Kind="refresh-cw" Size="12" Foreground="{DynamicResource TextPrimaryBrush}" />
-                          <TextBlock Text="Refresh Torrents" FontSize="11" />
+                          <TextBlock Text="Refresh" FontSize="{StaticResource FontSizeSmall}" />
                         </StackPanel>
                       </Button>
                     </Grid>
 
                     <TextBlock Text="No streamable torrents found for this selection yet."
                                IsVisible="{Binding ShowNoTorrentsFound}"
-                               FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                               Classes="t-small" />
+
+                    <!-- Column header -->
+                    <Grid ColumnDefinitions="68,*,80,72,204" ColumnSpacing="14" Margin="12,4,12,0"
+                          IsVisible="{Binding HasEligibleCandidates}">
+                      <TextBlock Grid.Column="0" Text="QUALITY" Classes="t-overline" />
+                      <TextBlock Grid.Column="1" Text="RELEASE" Classes="t-overline" />
+                      <TextBlock Grid.Column="2" Text="SIZE" Classes="t-overline" HorizontalAlignment="Right" />
+                      <TextBlock Grid.Column="3" Text="SEEDS ↓" Classes="t-overline" HorizontalAlignment="Right" />
+                    </Grid>
 
                     <ItemsControl ItemsSource="{Binding EligibleCandidates}" IsVisible="{Binding HasEligibleCandidates}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="models:StreamQualityCandidate">
-                          <Border Classes="result-card" CornerRadius="11" Padding="12,10" Margin="0,0,0,8">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                              <Border Grid.Column="0" Background="{DynamicResource AccentSoftBrush}"
-                                      BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
-                                      CornerRadius="7" Padding="9,5" MinWidth="60" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding QualityLabel}" Classes="mono-stat" FontSize="11"
-                                           FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"
-                                           HorizontalAlignment="Center" />
+                          <Border Classes="result-card" CornerRadius="{StaticResource RadiusSm}" Padding="12,10" Margin="0,0,0,6">
+                            <Grid ColumnDefinitions="68,*,80,72,204" ColumnSpacing="14">
+                              <Border Grid.Column="0" Classes="quality-chip" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding QualityLabel}" Classes="quality-chip-text" />
                               </Border>
 
                               <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold"
                                            Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"
                                            ToolTip.Tip="{Binding Title}" />
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                  <TextBlock Text="{Binding SeedsText}" Classes="mono-stat" FontSize="11" FontWeight="Bold"
-                                             Foreground="{DynamicResource SuccessTextBrush}" />
-                                  <TextBlock Text="{Binding Size}" Classes="mono-stat" FontSize="11" FontWeight="SemiBold"
-                                             Foreground="{DynamicResource TextPrimaryBrush}" />
-                                  <TextBlock Text="{Binding ReleaseTags}" FontSize="10.5"
-                                             Foreground="{DynamicResource AccentTextBrush}"
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                  <TextBlock Text="{Binding Provider}" FontSize="{StaticResource FontSizeSmall}"
+                                             Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                  <TextBlock Text="{Binding ReleaseTags}" FontSize="{StaticResource FontSizeSmall}"
+                                             Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
                                              IsVisible="{Binding HasReleaseTags}" />
-                                  <TextBlock Text="{Binding Provider}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                  <Border CornerRadius="5" Padding="6,1" BorderThickness="1"
+                                  <Border CornerRadius="4" Padding="6,1" BorderThickness="1" VerticalAlignment="Center"
                                           Background="{Binding Result.SpeedBadgeBackground, Converter={x:Static conv:HexColorToBrushConverter.Instance}}"
                                           BorderBrush="{Binding Result.SpeedBadgeBorder, Converter={x:Static conv:HexColorToBrushConverter.Instance}}">
                                     <TextBlock Text="{Binding SpeedBadgeText}" Classes="mono-stat" FontSize="10"
@@ -923,23 +688,32 @@
                                 </StackPanel>
                               </StackPanel>
 
-                              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                <Button Classes="subtle-btn" Height="34" CornerRadius="8" Padding="12,0"
+                              <TextBlock Grid.Column="2" Text="{Binding Size}" Classes="mono-stat" FontWeight="SemiBold"
+                                         Foreground="{DynamicResource TextPrimaryBrush}"
+                                         HorizontalAlignment="Right" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="3" Text="{Binding Seeds}" Classes="mono-stat" FontWeight="Bold"
+                                         Foreground="{DynamicResource SuccessTextBrush}"
+                                         HorizontalAlignment="Right" VerticalAlignment="Center"
+                                         ToolTip.Tip="{Binding SeedsText}" />
+
+                              <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8"
+                                          HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button Classes="subtle-btn" Height="34" Padding="12,0"
                                         Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).DownloadCandidateCommand}"
                                         CommandParameter="{Binding}"
                                         ToolTip.Tip="Download this torrent">
-                                  <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <controls:LucideIcon Kind="download" Size="12" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="Download" FontSize="11.5" FontWeight="SemiBold" />
+                                  <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:LucideIcon Kind="download" Size="13" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Download" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" />
                                   </StackPanel>
                                 </Button>
-                                <Button Classes="accent-btn" Height="34" CornerRadius="8" Padding="13,0"
+                                <Button Classes="accent-btn" Height="34" Padding="14,0"
                                         Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).PlayCandidateCommand}"
                                         CommandParameter="{Binding}"
                                         ToolTip.Tip="Stream this torrent in the player">
-                                  <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <controls:LucideIcon Kind="play" Size="12" Foreground="#FFFFFF" />
-                                    <TextBlock Text="Stream" FontSize="11.5" FontWeight="SemiBold" />
+                                  <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:LucideIcon Kind="play" Size="13" Foreground="{DynamicResource OnAccentBrush}" />
+                                    <TextBlock Text="Stream" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" />
                                   </StackPanel>
                                 </Button>
                               </StackPanel>
@@ -954,7 +728,7 @@
             </ScrollViewer>
           </Grid>
         </Panel>
-      </Border>
+      </ContentControl>
     </Grid>
   </Panel>
 </UserControl>

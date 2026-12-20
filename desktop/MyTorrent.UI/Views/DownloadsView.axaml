@@ -7,43 +7,49 @@
              x:DataType="vm:DownloadsViewModel"
              DragDrop.AllowDrop="True">
 
-  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="24,14,24,18">
-    <!-- Top Aggregate Transfer Bar -->
-    <Border Grid.Row="0" Classes="card-surface" Padding="18,14" Margin="0,0,0,12">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Spacing="6">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <TextBlock Text="Downloads" FontSize="18" FontWeight="Bold"
-                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding AggregateSummary}" FontSize="12"
-                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="28,8,28,16">
+    <!-- Page header -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,18">
+      <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <TextBlock Text="Downloads" Classes="page-title" />
+        <TextBlock Text="{Binding AggregateSummary}" Classes="page-subtitle" Margin="0,6,0,0" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="subtle-btn" Height="36" Padding="13,0" Command="{Binding PauseAllCommand}" ToolTip.Tip="Pause all active downloads">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <controls:LucideIcon Kind="pause" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Pause All" FontSize="{StaticResource FontSizeSmall}" FontWeight="Medium" />
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-            <TextBlock Text="{Binding DownloadSpeedText}" Classes="mono-stat"
-                       Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding UploadSpeedText}" Classes="mono-stat"
-                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-            <Button Classes="pill-btn" Padding="10,4" Command="{Binding OpenDownloadFolderCommand}"
-                    ToolTip.Tip="Open download destination folder">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <controls:LucideIcon Kind="folder-open" Size="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Text="{Binding DownloadDirectory}" FontSize="11" MaxWidth="320" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-            </Button>
+        </Button>
+        <Button Classes="subtle-btn" Height="36" Padding="13,0" Command="{Binding ResumeAllCommand}" ToolTip.Tip="Resume all paused downloads">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <controls:LucideIcon Kind="play" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Resume All" FontSize="{StaticResource FontSizeSmall}" FontWeight="Medium" />
           </StackPanel>
-        </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
 
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Classes="subtle-btn" Height="34" Padding="12,0" Command="{Binding PauseAllCommand}" ToolTip.Tip="Pause all active downloads">
+    <!-- Transfer summary: download speed, upload speed, save folder -->
+    <Border Grid.Row="1" Classes="section-surface" Padding="0" Margin="0,0,0,14">
+      <Grid ColumnDefinitions="200,1,200,1,*">
+        <StackPanel Grid.Column="0" Spacing="4" Margin="18,14">
+          <TextBlock Text="DOWNLOAD" Classes="t-overline" />
+          <TextBlock Text="{Binding DownloadSpeedText}" Classes="stat-value" Foreground="{DynamicResource SuccessTextBrush}" />
+        </StackPanel>
+        <Border Grid.Column="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12" />
+        <StackPanel Grid.Column="2" Spacing="4" Margin="18,14">
+          <TextBlock Text="UPLOAD" Classes="t-overline" />
+          <TextBlock Text="{Binding UploadSpeedText}" Classes="stat-value" />
+        </StackPanel>
+        <Border Grid.Column="3" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12" />
+        <StackPanel Grid.Column="4" Spacing="6" Margin="18,14" HorizontalAlignment="Left">
+          <TextBlock Text="SAVING TO" Classes="t-overline" />
+          <Button Classes="pill-btn" Padding="10,4" Command="{Binding OpenDownloadFolderCommand}"
+                  ToolTip.Tip="Open download destination folder">
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <controls:LucideIcon Kind="pause" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
-              <TextBlock Text="Pause All" FontSize="12" />
-            </StackPanel>
-          </Button>
-          <Button Classes="subtle-btn" Height="34" Padding="12,0" Command="{Binding ResumeAllCommand}" ToolTip.Tip="Resume all paused downloads">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <controls:LucideIcon Kind="play" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
-              <TextBlock Text="Resume All" FontSize="12" />
+              <controls:LucideIcon Kind="folder-open" Size="12" Foreground="{Binding $parent[Button].Foreground}" />
+              <TextBlock Text="{Binding DownloadDirectory}" FontSize="{StaticResource FontSizeSmall}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </Button>
         </StackPanel>
@@ -51,14 +57,7 @@
     </Border>
 
     <!-- Paste / Drop Bar -->
-    <Border Grid.Row="1"
-            Height="44"
-            Background="{DynamicResource SurfaceBrush}"
-            BorderBrush="{DynamicResource BorderStrongBrush}"
-            BorderThickness="1"
-            CornerRadius="10"
-            Padding="12,4,6,4"
-            Margin="0,0,0,14">
+    <Border Grid.Row="2" Classes="search-field" Margin="0,0,0,16">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto">
         <controls:LucideIcon Grid.Column="0" Kind="magnet" Size="16"
                              Foreground="{DynamicResource TextMutedBrush}"
@@ -69,24 +68,24 @@
                  Text="{Binding PasteInput, Mode=TwoWay}"
                  PlaceholderText="Paste magnet:? URI or drag &amp; drop a .torrent file anywhere here…"
                  VerticalAlignment="Center"
-                 FontSize="13"
+                 FontSize="{StaticResource FontSizeBody}"
                  KeyDown="MagnetPasteBox_OnKeyDown" />
         <Button Grid.Column="2" Classes="accent-btn" Height="32" Margin="8,0,6,0" Padding="14,0"
                 Command="{Binding AddFromInputCommand}">
-          <TextBlock Text="Add" FontSize="12" FontWeight="SemiBold" />
+          <TextBlock Text="Add" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" />
         </Button>
         <Button Grid.Column="3" Classes="subtle-btn" Height="32" Padding="11,0"
                 Command="{Binding OpenTorrentFileCommand}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <controls:LucideIcon Kind="file-plus" Size="14" Foreground="{DynamicResource TextPrimaryBrush}" />
-            <TextBlock Text="Browse .torrent" FontSize="12" />
+            <TextBlock Text="Browse .torrent" FontSize="{StaticResource FontSizeSmall}" />
           </StackPanel>
         </Button>
       </Grid>
     </Border>
 
     <!-- Filter Pills & Clear Completed -->
-    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,0,0,12" IsVisible="{Binding HasDownloads}">
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,0,0,12" IsVisible="{Binding HasDownloads}">
       <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <Button Classes="pill-btn" Classes.selected="{Binding IsAllFilter}" Command="{Binding SetFilterCommand}" CommandParameter="All">
           <TextBlock Text="All" />
@@ -110,26 +109,24 @@
     </Grid>
 
     <!-- Empty State -->
-    <Border Grid.Row="3" Classes="card-surface" Padding="40"
+    <Border Grid.Row="4" Classes="empty-state" Padding="40"
             IsVisible="{Binding ShowEmptyState}"
             HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="420">
       <StackPanel Spacing="10" HorizontalAlignment="Center">
         <controls:LucideIcon Kind="download" Size="32" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
-        <TextBlock Text="No Downloads Yet" FontSize="16" FontWeight="SemiBold"
-                   Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="No Downloads Yet" Classes="t-subtitle" HorizontalAlignment="Center" />
         <TextBlock Text="Search for torrents, paste a magnet:? link above, or drop a .torrent file anywhere in the window."
-                   FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                   Classes="t-small" HorizontalAlignment="Center" />
       </StackPanel>
     </Border>
 
     <!-- Filtered Empty State -->
-    <Border Grid.Row="3" Classes="card-surface" Padding="32"
+    <Border Grid.Row="4" Classes="empty-state" Padding="32"
             IsVisible="{Binding ShowFilteredEmptyState}"
             HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="360">
       <StackPanel Spacing="10" HorizontalAlignment="Center">
         <controls:LucideIcon Kind="filter" Size="26" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
-        <TextBlock Text="No transfers in this filter" FontSize="15" FontWeight="SemiBold"
-                   Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="No transfers in this filter" Classes="t-subtitle" HorizontalAlignment="Center" />
         <Button Classes="pill-btn" HorizontalAlignment="Center" Command="{Binding SetFilterCommand}" CommandParameter="All">
           <TextBlock Text="Show All Transfers" />
         </Button>
@@ -137,7 +134,7 @@
     </Border>
 
     <!-- Active Transfers List (Full-Width Cards with right gutter for scrollbar) -->
-    <ListBox Grid.Row="3"
+    <ListBox Grid.Row="4"
              Classes="card-feed"
              ItemsSource="{Binding FilteredDownloads}"
              IsVisible="{Binding ShowDownloadsList}"
@@ -153,7 +150,7 @@
       </ListBox.Styles>
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="models:DownloadItemViewModel">
-          <Border Classes="result-card" Padding="16,14" HorizontalAlignment="Stretch">
+          <Border Classes="result-card" Padding="18,14" HorizontalAlignment="Stretch">
             <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="*,Auto">
               <!-- Title + Inline Copy Magnet + Semantic State Badge -->
               <Grid Grid.Row="0" Grid.Column="0" ColumnDefinitions="*,Auto" Margin="0,0,16,8">
@@ -174,21 +171,21 @@
                         Classes.state-paused="{Binding IsPausedState}"
                         Classes.state-error="{Binding IsErrorState}"
                         VerticalAlignment="Center">
-                  <TextBlock Text="{Binding StateText}" FontSize="11" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding StateText}" FontSize="{StaticResource FontSizeCaption}" FontWeight="SemiBold" />
                 </Border>
               </Grid>
 
               <!-- Action Buttons: Stream Now, Pause/Resume, Reveal, Delete, Details/Files (Last) -->
               <StackPanel Grid.Row="0" Grid.RowSpan="3" Grid.Column="1"
-                          Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Button Classes="accent-btn" Height="34" Padding="13,0"
                         IsVisible="{Binding CanPlay}"
                         Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).PlayDownloadCommand}"
                         CommandParameter="{Binding}"
                         ToolTip.Tip="Stream directly in built-in video player">
                   <StackPanel Orientation="Horizontal" Spacing="6">
-                    <controls:LucideIcon Kind="play" Size="13" Foreground="#FFFFFF" />
-                    <TextBlock Text="Stream Now" FontSize="12" FontWeight="SemiBold" />
+                    <controls:LucideIcon Kind="play" Size="13" Foreground="{DynamicResource OnAccentBrush}" />
+                    <TextBlock Text="Stream Now" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" />
                   </StackPanel>
                 </Button>
                 <Button Classes="subtle-btn" Height="34" Width="36" Padding="0"
@@ -220,18 +217,21 @@
 
               <!-- Progress Bar -->
               <Grid Grid.Row="1" Grid.Column="0" ColumnDefinitions="*,Auto" Margin="0,0,16,8">
-                <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding ProgressPct}"
-                             Height="6" CornerRadius="3" VerticalAlignment="Center" />
+                <ProgressBar Grid.Column="0" Classes="dl-progress" Minimum="0" Maximum="100" Value="{Binding ProgressPct}"
+                             Classes.completed="{Binding IsCompletedState}"
+                             Classes.paused="{Binding IsPausedState}"
+                             Classes.error="{Binding IsErrorState}"
+                             VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{Binding ProgressLabel}" Classes="mono-stat"
-                           FontWeight="SemiBold" Margin="10,0,0,0"
+                           FontWeight="SemiBold" Margin="12,0,0,0" MinWidth="48" TextAlignment="Right"
                            Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
               </Grid>
 
               <!-- Stats Row: Size · Speed · ETA · Peers -->
               <WrapPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal">
-                <TextBlock Text="{Binding SizeText}" Classes="mono-stat" Margin="0,2,16,2" Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Text="{Binding SpeedText}" Classes="mono-stat" Margin="0,2,16,2" Foreground="{DynamicResource SuccessTextBrush}" />
-                <TextBlock Classes="mono-stat" Margin="0,2,16,2" Foreground="{DynamicResource TextSecondaryBrush}">
+                <TextBlock Text="{Binding SizeText}" Classes="mono-stat" Margin="0,2,18,2" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="{Binding SpeedText}" Classes="mono-stat" Margin="0,2,18,2" Foreground="{DynamicResource SuccessTextBrush}" />
+                <TextBlock Classes="mono-stat" Margin="0,2,18,2" Foreground="{DynamicResource TextSecondaryBrush}">
                   <Run Text="ETA: " />
                   <Run Text="{Binding EtaText}" />
                 </TextBlock>
@@ -243,7 +243,7 @@
                       IsVisible="{Binding IsFilesExpanded}"
                       Margin="0,12,0,0"
                       Padding="14,12"
-                      CornerRadius="10"
+                      CornerRadius="{StaticResource RadiusSm}"
                       Background="{DynamicResource SurfaceElevatedBrush}"
                       BorderBrush="{DynamicResource BorderSubtleBrush}"
                       BorderThickness="1">
@@ -255,19 +255,19 @@
                               Classes.selected="{Binding IsFilesTabActive}"
                               Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).SelectFilesTabCommand}"
                               CommandParameter="{Binding}">
-                        <TextBlock Text="{Binding FilesTabLabel}" FontSize="11.5" />
+                        <TextBlock Text="{Binding FilesTabLabel}" FontSize="{StaticResource FontSizeSmall}" />
                       </Button>
                       <Button Classes="pill-btn" Padding="12,5"
                               Classes.selected="{Binding IsPeersTabActive}"
                               Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).SelectPeersTabCommand}"
                               CommandParameter="{Binding}">
-                        <TextBlock Text="{Binding PeersTabLabel}" FontSize="11.5" />
+                        <TextBlock Text="{Binding PeersTabLabel}" FontSize="{StaticResource FontSizeSmall}" />
                       </Button>
                       <Button Classes="pill-btn" Padding="12,5"
                               Classes.selected="{Binding IsTrackersTabActive}"
                               Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).SelectTrackersTabCommand}"
                               CommandParameter="{Binding}">
-                        <TextBlock Text="{Binding TrackersTabLabel}" FontSize="11.5" />
+                        <TextBlock Text="{Binding TrackersTabLabel}" FontSize="{StaticResource FontSizeSmall}" />
                       </Button>
                     </StackPanel>
 
@@ -343,7 +343,7 @@
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="models:DownloadPeerItem">
                             <Grid ColumnDefinitions="*,110,74,64,84,84" Margin="0,3">
-                              <TextBlock Grid.Column="0" Text="{Binding Endpoint}" Classes="mono-stat" FontSize="11.5"
+                              <TextBlock Grid.Column="0" Text="{Binding Endpoint}" Classes="mono-stat" FontSize="{StaticResource FontSizeSmall}"
                                          Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                               <TextBlock Grid.Column="1" Text="{Binding Client}" FontSize="11"
                                          Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,0,0" />
