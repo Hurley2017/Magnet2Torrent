@@ -146,7 +146,7 @@
   </Style>
 
   <!-- Self-contained crisp Button templates (zero theme conflict or white-flash on hover!) -->
-  <Style Selector="Button.accent-btn, Button.subtle-btn, Button.pill-btn, Button.nav-item">
+  <Style Selector="Button.accent-btn, Button.subtle-btn, Button.pill-btn, Button.nav-item, Button.tile-blue-btn, Button.seg-toggle-btn">
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusAdorner" Value="{x:Null}" />
     <Setter Property="Template">
@@ -301,6 +301,160 @@
   <Style Selector="Border.result-card:pointerover">
     <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+  </Style>
+
+  <!-- Unified Library & Resume Playing Tiles (Elevated Glass Cinema Card, Fixed Size, Crisp Hover Glow) -->
+  <Style Selector="Border.library-tile">
+    <Setter Property="Width" Value="188" />
+    <Setter Property="Height" Value="322" />
+    <Setter Property="Background" Value="#12131A" />
+    <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="BoxShadow" Value="0 6 18 0 #55000000" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.16" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.library-tile:pointerover">
+    <Setter Property="Background" Value="#191B25" />
+    <Setter Property="BorderBrush" Value="#AAFDA4AF" />
+    <Setter Property="BoxShadow" Value="0 14 30 0 #A0000000" />
+  </Style>
+
+  <Style Selector="Border.tile-hover-scrim">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.16" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.library-tile:pointerover Border.tile-hover-scrim">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="Button.tile-hover-close">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.14" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.library-tile:pointerover Button.tile-hover-close">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="IsHitTestVisible" Value="True" />
+  </Style>
+
+  <!-- Jewel-like Blue Square Action Button on Card Footer (Wishlist / Resume Playing) -->
+  <Style Selector="Button.tile-blue-btn">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#3B82F6" Offset="0" />
+        <GradientStop Color="#1D4ED8" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="BorderBrush" Value="#8093C5FD" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.14" />
+        <DoubleTransition Property="Opacity" Duration="0:0:0.14" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button.tile-blue-btn:pointerover">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#60A5FA" Offset="0" />
+        <GradientStop Color="#2563EB" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#BFDBFE" />
+  </Style>
+  <Style Selector="Button.tile-blue-btn:pressed">
+    <Setter Property="Background" Value="#1E40AF" />
+  </Style>
+  <Style Selector="Button.tile-blue-btn.saved">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#2563EB" Offset="0" />
+        <GradientStop Color="#1E3A8A" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#93C5FD" />
+  </Style>
+
+  <!-- Featured Library Spotlight Banner -->
+  <Style Selector="Border.spotlight-card">
+    <Setter Property="CornerRadius" Value="18" />
+    <Setter Property="BorderBrush" Value="#2AFFFFFF" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BoxShadow" Value="0 18 42 0 #99000000" />
+  </Style>
+
+  <!-- Section Count Pill -->
+  <Style Selector="Border.section-count-pill">
+    <Setter Property="Background" Value="#1FFFFFFF" />
+    <Setter Property="BorderBrush" Value="#26FFFFFF" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Single Movies / Series Segmented Toggle -->
+  <Style Selector="Button.seg-toggle-btn">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="16,7" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.16" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button.seg-toggle-btn:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="Background" Value="#1AFFFFFF" />
+  </Style>
+  <Style Selector="Button.seg-toggle-btn.selected">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#E11D48" Offset="0" />
+        <GradientStop Color="#BE123C" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.seg-toggle-btn.selected:pointerover">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#F43F5E" Offset="0" />
+        <GradientStop Color="#E11D48" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="Foreground" Value="#FFFFFF" />
   </Style>
 
   <!-- Semantic Status Badges -->

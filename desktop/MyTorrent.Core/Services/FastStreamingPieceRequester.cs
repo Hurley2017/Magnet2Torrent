@@ -10,8 +10,8 @@ namespace MyTorrent.Services;
 /// </summary>
 public sealed class FastStreamingPieceRequester : IStreamingPieceRequester
 {
-    private const int FastAheadPieces = 4;
-    private const int WarmAheadPieces = 16;
+    private const int FastAheadPieces = 8;
+    private const int WarmAheadPieces = 24;
 
     private readonly object _sync = new();
     private readonly PriorityPicker _picker = new(new StandardPicker());

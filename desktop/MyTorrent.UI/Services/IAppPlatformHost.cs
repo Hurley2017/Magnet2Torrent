@@ -21,9 +21,18 @@ public interface IAppPlatformHost
     void ApplyThemeMode(string themeMode);
     void UpdateAggregateDownloadStatus(AggregateDownloadStats stats);
 
-    void ShowPlayerConnecting(string title, Func<Task> onStopRequested);
+    void ShowPlayerConnecting(
+        string title,
+        Func<Task> onStopRequested,
+        StreamPlaybackContext? playbackContext = null);
     Task<MediaFileOption?> PickMediaFileInPlayerAsync(string title, IReadOnlyList<MediaFileOption> options, CancellationToken ct);
-    void ShowPlayerStream(ActiveStreamHandle handle, Func<Task> onStopRequested, Func<int, Task> onSelectEpisode, Func<Task<bool>> onSaveToDownloads);
+    void ShowPlayerStream(
+        ActiveStreamHandle handle,
+        Func<Task> onStopRequested,
+        Func<int, Task> onSelectEpisode,
+        Func<Task<bool>> onSaveToDownloads,
+        StreamPlaybackContext? playbackContext = null,
+        Action<double, double>? onPlaybackProgress = null);
     void UpdatePlayerStreamStats(StreamStatsSnapshot stats);
     void FocusPlayerWindow();
     Task ClosePlayerWindowAsync();

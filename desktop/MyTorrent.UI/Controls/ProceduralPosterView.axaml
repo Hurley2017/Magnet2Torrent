@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:MyTorrent.UI.Controls"
+             x:Class="MyTorrent.UI.Controls.ProceduralPosterView"
+             x:Name="Root"
+             IsHitTestVisible="False">
+  <Panel x:Name="ArtRoot" ClipToBounds="True">
+    <!-- Procedural Ambient Radial Glow Orbs -->
+    <Ellipse x:Name="PrimaryOrb"
+             Width="170" Height="170"
+             HorizontalAlignment="Right" VerticalAlignment="Top"
+             IsHitTestVisible="False" />
+    <Ellipse x:Name="SecondaryOrb"
+             Width="140" Height="140"
+             HorizontalAlignment="Left" VerticalAlignment="Bottom"
+             IsHitTestVisible="False" />
+
+    <!-- Subtle Procedural Geometric Frame Accent -->
+    <Border x:Name="GeometricFrame"
+            Width="128" Height="128"
+            BorderThickness="1.25"
+            Opacity="0.22"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsHitTestVisible="False" />
+
+    <!-- Center Monogram + Title + "Cover is not available" Small Description -->
+    <Grid x:Name="ContentGrid" RowDefinitions="*,Auto" Margin="12,10">
+      <StackPanel x:Name="HeroStack" Grid.Row="0" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,24,0,0">
+        <Border x:Name="MonogramCrest"
+                Background="#26FFFFFF"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="11,6"
+                HorizontalAlignment="Center">
+          <TextBlock x:Name="MonogramText"
+                     FontSize="17"
+                     FontWeight="Bold"
+                     LetterSpacing="1.5"
+                     Foreground="#FFFFFF"
+                     HorizontalAlignment="Center" />
+        </Border>
+
+        <TextBlock x:Name="TitleText"
+                   FontSize="12.5"
+                   FontWeight="Bold"
+                   Foreground="#F4F4F5"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   MaxLines="3"
+                   TextTrimming="CharacterEllipsis" />
+
+        <Border x:Name="AccentRule"
+                Width="26" Height="2"
+                CornerRadius="1"
+                Opacity="0.85"
+                HorizontalAlignment="Center" />
+      </StackPanel>
+
+      <Border Grid.Row="1"
+              Background="#5509090B"
+              BorderBrush="#28FFFFFF"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="7,3"
+              HorizontalAlignment="Center"
+              Margin="0,6,0,2">
+        <TextBlock x:Name="NoticeTextBlock"
+                   FontSize="10"
+                   Foreground="#CBD5E1"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap" />
+      </Border>
+    </Grid>
+  </Panel>
+</UserControl>

@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MyTorrent.Models;
+using MyTorrent.Services;
 
 namespace MyTorrent.UI.ViewModels;
 
@@ -13,6 +14,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     private Func<Task>? _onStopRequested;
     private Func<int, Task>? _onSelectEpisode;
     private Func<Task<bool>>? _onSaveToDownloads;
+    private Action<double, double>? _onPlaybackProgress;
     private int _stopExecuted;
     private TaskCompletionSource<MediaFileOption?>? _filePickerTcs;
     private List<MediaFileOption> _allFilePickerOptions = new();
@@ -61,6 +63,10 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty] private TrackOption? _selectedAudioTrack;
     [ObservableProperty] private TrackOption? _selectedSubtitleTrack;
 
+    // Playback Context & Active Quality Badge
+    [ObservableProperty] private StreamPlaybackContext? _playbackContext;
+    [ObservableProperty] private string _activeQualityLabel = string.Empty;
+
     public ObservableCollection<MediaFileOption> Playlist { get; } = new();
     public ObservableCollection<MediaFileOption> FilePickerOptions { get; } = new();
     public ObservableCollection<TrackOption> AudioTracks { get; } = new();
@@ -78,6 +84,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     public bool IsBrightnessModified => Math.Abs(Brightness - 1.0f) > 0.01f;
     public string BrightnessBadgeText => $"Brightness {Math.Round(Brightness * 100)}%";
     public string MidPlaybackBufferingText => BufferingPercent > 0 ? $"Buffering… {BufferingPercent}%" : "Buffering…";
+    public bool HasActiveQualityLabel => !string.IsNullOrWhiteSpace(ActiveQualityLabel);
 
     // Outbound commands/events for the libmpv host window
     public event Action? PlayPauseRequested;
@@ -115,25 +122,43 @@ public sealed partial class PlayerViewModel : ObservableObject
     partial void OnIsTemporaryStreamChanged(bool value) => OnPropertyChanged(nameof(CanSaveToDownloads));
     partial void OnIsSavingToDownloadsChanged(bool value) => OnPropertyChanged(nameof(CanSaveToDownloads));
     partial void OnFilePickerSearchQueryChanged(string value) => RefreshFilteredFilePickerOptions();
+    partial void OnActiveQualityLabelChanged(string value) => OnPropertyChanged(nameof(HasActiveQualityLabel));
 
     public void ConfigureCallbacks(
         Func<Task>? onStopRequested,
         Func<int, Task>? onSelectEpisode = null,
-        Func<Task<bool>>? onSaveToDownloads = null)
+        Func<Task<bool>>? onSaveToDownloads = null,
+        StreamPlaybackContext? playbackContext = null,
+        Action<double, double>? onPlaybackProgress = null)
     {
         _onStopRequested = onStopRequested;
         _onSelectEpisode = onSelectEpisode;
         _onSaveToDownloads = onSaveToDownloads;
+        _onPlaybackProgress = onPlaybackProgress;
+        PlaybackContext = playbackContext;
+        ActiveQualityLabel = playbackContext?.ActiveCandidate?.QualityLabel ?? string.Empty;
         Interlocked.Exchange(ref _stopExecuted, 0);
+    }
+
+    public void ReportPlaybackProgress(double positionSeconds, double durationSeconds)
+    {
+        _onPlaybackProgress?.Invoke(positionSeconds, durationSeconds);
     }
 
     public void ShowConnecting(string title)
     {
         Title = string.IsNullOrWhiteSpace(title) ? "MyTorrent Player" : title;
         IsFilePickerVisible = false;
+        IsPlaying = false;
         IsBuffering = true;
         _midBufferStallStartTicks = 0;
         IsMidPlaybackBuffering = false;
+        PositionMs = 0;
+        DurationMs = 1;
+        ElapsedText = "00:00";
+        DurationText = "00:00";
+        BufferedFraction = 0;
+        BufferedProgressFraction = 0;
         BufferingLabel = "Connecting to P2P swarm…";
         BufferingPercent = 0;
         StreamStatsText = "Connecting…";

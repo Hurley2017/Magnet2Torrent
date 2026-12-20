@@ -532,9 +532,28 @@ public class PlayerAndPlatformTests
         public Task<string?> PickSubtitleFileAsync() => Task.FromResult<string?>(null);
         public void ApplyThemeMode(string themeMode) { }
         public void UpdateAggregateDownloadStatus(AggregateDownloadStats stats) { }
-        public void ShowPlayerConnecting(string title, Func<Task> onStopRequested) { }
+        public StreamPlaybackContext? LastPlaybackContext { get; private set; }
+        public Action<double, double>? LastProgressCallback { get; private set; }
+
+        public void ShowPlayerConnecting(
+            string title,
+            Func<Task> onStopRequested,
+            StreamPlaybackContext? playbackContext = null)
+        {
+            LastPlaybackContext = playbackContext;
+        }
         public Task<MediaFileOption?> PickMediaFileInPlayerAsync(string title, IReadOnlyList<MediaFileOption> options, CancellationToken ct) => Task.FromResult<MediaFileOption?>(options.FirstOrDefault());
-        public void ShowPlayerStream(ActiveStreamHandle handle, Func<Task> onStopRequested, Func<int, Task> onSelectEpisode, Func<Task<bool>> onSaveToDownloads) { }
+        public void ShowPlayerStream(
+            ActiveStreamHandle handle,
+            Func<Task> onStopRequested,
+            Func<int, Task> onSelectEpisode,
+            Func<Task<bool>> onSaveToDownloads,
+            StreamPlaybackContext? playbackContext = null,
+            Action<double, double>? onPlaybackProgress = null)
+        {
+            LastPlaybackContext = playbackContext;
+            LastProgressCallback = onPlaybackProgress;
+        }
         public void UpdatePlayerStreamStats(StreamStatsSnapshot stats) { }
         public void FocusPlayerWindow() { }
         public Task ClosePlayerWindowAsync() => Task.CompletedTask;

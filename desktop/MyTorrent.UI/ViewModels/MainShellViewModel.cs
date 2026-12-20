@@ -27,12 +27,14 @@ public sealed partial class MainShellViewModel : ObservableObject
     private readonly SearchService _searchService;
     private readonly TorrentEngineService _engine;
     private readonly IAppPlatformHost _platformHost;
+    private readonly LibraryService _libraryService;
 
     private CancellationTokenSource? _activeStreamStartCts;
     private TaskCompletionSource<MediaFileOption?>? _filePickerTcs;
     private ProviderUpdateInfo? _pendingProviderUpdate;
 
     public SearchViewModel SearchVm { get; }
+    public LibraryViewModel LibraryVm { get; }
     public DownloadsViewModel DownloadsVm { get; }
     public SettingsViewModel SettingsVm { get; }
 
@@ -73,6 +75,7 @@ public sealed partial class MainShellViewModel : ObservableObject
     public bool ConfirmDialogHasSecondary => !string.IsNullOrWhiteSpace(ActiveConfirmDialog?.SecondaryLabel);
 
     public bool IsSearchTab => ActiveTab == "Search";
+    public bool IsLibraryTab => ActiveTab == "Library";
     public bool IsDownloadsTab => ActiveTab == "Downloads";
     public bool IsSettingsTab => ActiveTab == "Settings";
     public bool HasActiveDownloadBadge => ActiveDownloadCount > 0;
@@ -101,6 +104,7 @@ public sealed partial class MainShellViewModel : ObservableObject
         _searchService = searchService;
         _engine = engine;
         _platformHost = platformHost;
+        _libraryService = new LibraryService(_settingsService, _settings, _searchService);
 
         IsConsentAccepted = _settings.TermsAccepted;
 
@@ -114,7 +118,17 @@ public sealed partial class MainShellViewModel : ObservableObject
             showToastInfo: ShowToastInfo,
             showToastError: ShowToastError,
             onOpenMagnetPrompt: OpenMagnetModal,
-            onOpenTorrentFile: OpenTorrentFilePromptAsync);
+            onOpenTorrentFile: OpenTorrentFilePromptAsync,
+            libraryService: _libraryService,
+            onStreamResultWithContext: StreamSearchResultWithContextAsync);
+
+        LibraryVm = new LibraryViewModel(
+            _libraryService,
+            onStartPlayback: StartStreamWithContextAsync,
+            onDownloadTorrent: DownloadTorrentResultAsync,
+            showToastInfo: ShowToastInfo,
+            showToastError: ShowToastError,
+            onSearchRawTorrents: SearchRawTorrentsFromLibraryAsync);
 
         DownloadsVm = new DownloadsViewModel(
             _engine,
@@ -155,8 +169,12 @@ public sealed partial class MainShellViewModel : ObservableObject
     partial void OnActiveTabChanged(string value)
     {
         OnPropertyChanged(nameof(IsSearchTab));
+        OnPropertyChanged(nameof(IsLibraryTab));
         OnPropertyChanged(nameof(IsDownloadsTab));
         OnPropertyChanged(nameof(IsSettingsTab));
+
+        if (value == "Library" && IsConsentAccepted)
+            _ = LibraryVm.EnsureLoadedAsync();
     }
 
     partial void OnIsSidebarCollapsedChanged(bool value) => OnPropertyChanged(nameof(SidebarWidth));
@@ -202,6 +220,11 @@ public sealed partial class MainShellViewModel : ObservableObject
                 CancelFilePicker();
                 return true;
             }
+            if (IsLibraryTab && LibraryVm.IsDetailOpen)
+            {
+                LibraryVm.CloseDetailsCommand.Execute(null);
+                return true;
+            }
             return false;
         }
 
@@ -232,6 +255,10 @@ public sealed partial class MainShellViewModel : ObservableObject
             case "OemComma":
                 ActiveTab = "Settings";
                 return true;
+            case "D4":
+            case "NumPad4":
+                ActiveTab = "Library";
+                return true;
             default:
                 return false;
         }
@@ -253,6 +280,11 @@ public sealed partial class MainShellViewModel : ObservableObject
                 // Silent on startup failure; user can check manually in Settings
             }
         });
+
+        if (IsConsentAccepted)
+        {
+            _ = LibraryVm.EnsureLoadedAsync();
+        }
     }
 
     public void ShowConfirmDialog(ConfirmDialogRequest request)
@@ -343,6 +375,7 @@ public sealed partial class MainShellViewModel : ObservableObject
         _settings.TermsAccepted = true;
         _settingsService.Save(_settings);
         IsConsentAccepted = true;
+        _ = LibraryVm.EnsureLoadedAsync();
     }
 
     [RelayCommand]
@@ -537,22 +570,258 @@ public sealed partial class MainShellViewModel : ObservableObject
         }
     }
 
-    private async Task StreamTorrentResultAsync(TorrentResult result)
+    private async Task SearchRawTorrentsFromLibraryAsync(string query)
     {
-        try
+        if (string.IsNullOrWhiteSpace(query)) return;
+        ActiveTab = "Search";
+        SearchVm.Query = query;
+        await SearchVm.ExecuteSearchAsync(query, recordHistory: true);
+    }
+
+    private async Task StreamSearchResultWithContextAsync(
+        TorrentResult result,
+        MediaMetadata? media,
+        IReadOnlyList<TorrentResult> allResults)
+    {
+        var (active, ranked) = LibraryService.BuildQualityCandidatesForSearch(result, allResults, media);
+        var (season, episode) = LibraryService.TryExtractSeasonEpisode(result.Title);
+        var isSeries = (media != null && string.Equals(media.Type, "series", StringComparison.OrdinalIgnoreCase)) ||
+                       (season.HasValue && episode.HasValue);
+
+        var epTitle = isSeries && season.HasValue && episode.HasValue
+            ? media?.Episodes?.FirstOrDefault(e => e.Season == season.Value && e.Episode == episode.Value)?.DisplayTitle
+            : null;
+
+        var titleBase = !string.IsNullOrWhiteSpace(media?.Name) ? media!.Name : result.Title;
+        var epSuffix = season.HasValue && episode.HasValue ? $" · S{season.Value:00}E{episode.Value:00}" : string.Empty;
+        var displayTitle = !string.IsNullOrWhiteSpace(media?.Name)
+            ? (string.IsNullOrWhiteSpace(epTitle) ? $"{titleBase}{epSuffix}" : $"{titleBase}{epSuffix} — {epTitle}")
+            : result.Title;
+
+        var streamKey = LibraryService.MakeWatchKey(
+            media?.ImdbId,
+            isSeries ? "series" : "movie",
+            season,
+            episode,
+            active.MagnetUri,
+            titleBase);
+
+        double resumeSeconds = 0;
+        var history = _libraryService.FindWatchHistoryForItem(media?.ImdbId, titleBase);
+        if (history != null && !history.IsCompleted && history.PositionSeconds >= 10)
         {
-            var magnet = await ResolveMagnetForResultAsync(result);
-            if (string.IsNullOrWhiteSpace(magnet))
+            if (!isSeries || (history.Season == season && history.Episode == episode))
+                resumeSeconds = history.PositionSeconds;
+        }
+
+        var context = new StreamPlaybackContext
+        {
+            StreamKey = streamKey,
+            DisplayTitle = displayTitle,
+            Media = media,
+            LibraryItem = media != null ? LibraryItem.FromMediaMetadata(media) : null,
+            Season = season,
+            Episode = episode,
+            EpisodeTitle = epTitle,
+            ResumeAtSeconds = resumeSeconds,
+            ActiveCandidate = active,
+            RankedCandidates = ranked
+        };
+
+        await StartStreamWithContextAsync(context);
+    }
+
+    private async Task StartStreamWithContextAsync(StreamPlaybackContext context)
+    {
+        var active = context.ActiveCandidate ?? LibraryService.SelectBestInitialCandidate(context.RankedCandidates);
+        if (active == null)
+        {
+            ShowToastError("Cannot Stream", $"No playable torrent candidate found for \"{context.DisplayTitle}\".");
+            return;
+        }
+
+        context.ActiveCandidate = active;
+        _activeStreamStartCts?.Cancel();
+        _activeStreamStartCts?.Dispose();
+        _activeStreamStartCts = new CancellationTokenSource();
+        var myCts = _activeStreamStartCts;
+        var ct = myCts.Token;
+
+        var magnetUri = active.MagnetUri;
+        if (string.IsNullOrWhiteSpace(magnetUri))
+        {
+            magnetUri = await ResolveMagnetForResultAsync(active.Result);
+            active.MagnetUri = magnetUri;
+        }
+
+        if (string.IsNullOrWhiteSpace(magnetUri))
+        {
+            // Mark dead and try next eligible candidate once if available
+            context.TriedMagnetKeys.Add(MediaQualityHelper.GetCandidateKey(active));
+            var alt = context.RankedCandidates.FirstOrDefault(c =>
+                !context.TriedMagnetKeys.Contains(MediaQualityHelper.GetCandidateKey(c)) &&
+                (!string.IsNullOrWhiteSpace(c.MagnetUri) || !string.IsNullOrWhiteSpace(c.Result.Desc)));
+            if (alt != null)
             {
-                ShowToastError("Cannot Stream", "Could not resolve magnet link.");
+                context.ActiveCandidate = alt;
+                await StartStreamWithContextAsync(context);
                 return;
             }
-            await StartStreamFromMagnetAsync(magnet, result.Title);
+
+            ShowToastError("Cannot Stream", "Could not resolve a valid magnet link for any eligible torrent.");
+            return;
+        }
+
+        context.TriedMagnetKeys.Add(MediaQualityHelper.GetCandidateKey(active));
+
+        double lastKnownDuration = 0;
+        double lastSavedPos = context.ResumeAtSeconds;
+        long lastDiskSaveTicks = 0;
+        int? resolvedFileIndex = active.PreferredFileIndex;
+
+        void PersistProgress(double posSec, double durSec, bool forceFlush)
+        {
+            if (posSec >= 0)
+                context.ResumeAtSeconds = posSec;
+            if (durSec > 1)
+                lastKnownDuration = durSec;
+
+            var nowTicks = Environment.TickCount64;
+            var movedFar = Math.Abs(posSec - lastSavedPos) >= 15;
+            var nearCompletion = lastKnownDuration > 60 && posSec / lastKnownDuration >= 0.92;
+            var shouldFlush = forceFlush || nearCompletion || (movedFar && nowTicks - lastDiskSaveTicks >= 15_000);
+            if (shouldFlush)
+            {
+                lastDiskSaveTicks = nowTicks;
+                lastSavedPos = posSec;
+            }
+
+            _libraryService.RecordWatchProgress(new WatchHistoryEntry
+            {
+                Key = context.StreamKey,
+                ImdbId = context.Media?.ImdbId,
+                Type = context.Media?.Type ?? (context.Season.HasValue ? "series" : "movie"),
+                Title = !string.IsNullOrWhiteSpace(context.Media?.Name) ? context.Media!.Name : context.DisplayTitle,
+                EpisodeTitle = context.EpisodeTitle,
+                Season = context.Season,
+                Episode = context.Episode,
+                Poster = context.Media?.Poster,
+                Rating = context.Media?.Rating,
+                Year = context.Media?.Year,
+                Runtime = context.Media?.Runtime,
+                Genres = context.Media?.Genres?.ToList() ?? new(),
+                Description = context.Media?.Description,
+                PositionSeconds = Math.Max(0, context.ResumeAtSeconds),
+                DurationSeconds = Math.Max(0, lastKnownDuration),
+                LastMagnetUri = magnetUri,
+                LastTorrentTitle = active.Title,
+                LastQualityLabel = active.QualityLabel,
+                PreferredFileIndex = resolvedFileIndex
+            }, flush: shouldFlush);
+        }
+
+        _platformHost.ShowPlayerConnecting(
+            context.DisplayTitle,
+            onStopRequested: async () =>
+            {
+                myCts.Cancel();
+                await _engine.StopActiveStreamAsync();
+            },
+            playbackContext: context);
+
+        try
+        {
+            var handle = await _engine.StartStreamAsync(
+                magnetUri,
+                context.DisplayTitle,
+                options =>
+                {
+                    var matchingEp = LibraryService.FindMatchingEpisodeFile(options, context.Season, context.Episode);
+                    if (matchingEp != null)
+                        return Task.FromResult<MediaFileOption?>(matchingEp);
+                    return _platformHost.PickMediaFileInPlayerAsync(context.DisplayTitle, options, ct);
+                },
+                active.PreferredFileIndex,
+                ct);
+
+            if (handle == null)
+            {
+                await _platformHost.ClosePlayerWindowAsync();
+                ShowToastActionError(
+                    "Not Streamable",
+                    $"No playable audio or video files were found in \"{context.DisplayTitle}\".",
+                    "Download Instead",
+                    () => _ = DownloadDirectMagnetAsync(magnetUri, context.DisplayTitle));
+                return;
+            }
+
+            resolvedFileIndex = handle.CurrentFile.FileIndex;
+            // Record initial watch entry cleanly once the stream resolves
+            PersistProgress(context.ResumeAtSeconds, lastKnownDuration, forceFlush: true);
+
+            _platformHost.ShowPlayerStream(
+                handle,
+                onStopRequested: async () =>
+                {
+                    PersistProgress(context.ResumeAtSeconds, lastKnownDuration, forceFlush: true);
+                    myCts.Cancel();
+                    await _engine.StopActiveStreamAsync();
+                },
+                onSelectEpisode: async fileIdx =>
+                {
+                    var nextFileContext = new StreamPlaybackContext
+                    {
+                        StreamKey = context.StreamKey,
+                        DisplayTitle = context.DisplayTitle,
+                        Media = context.Media,
+                        LibraryItem = context.LibraryItem,
+                        Season = context.Season,
+                        Episode = context.Episode,
+                        EpisodeTitle = context.EpisodeTitle,
+                        ResumeAtSeconds = 0,
+                        ActiveCandidate = new StreamQualityCandidate
+                        {
+                            Result = active.Result,
+                            Tier = active.Tier,
+                            QualityLabel = active.QualityLabel,
+                            MagnetUri = handle.MagnetUri,
+                            PreferredFileIndex = fileIdx
+                        },
+                        RankedCandidates = context.RankedCandidates
+                    };
+                    await StartStreamWithContextAsync(nextFileContext);
+                },
+                onSaveToDownloads: async () =>
+                {
+                    var saved = await _engine.SaveActiveStreamToDownloadsAsync(_settings.DownloadDirectory);
+                    if (saved != null)
+                    {
+                        ShowToastSuccess("Saved to Downloads", $"Now saving \"{saved.Name}\" to your downloads folder without interrupting playback.");
+                        return true;
+                    }
+                    return false;
+                },
+                playbackContext: context,
+                onPlaybackProgress: (posSec, durSec) => PersistProgress(posSec, durSec, forceFlush: false));
+        }
+        catch (OperationCanceledException)
+        {
+            // User closed player, switched quality, or canceled picker
         }
         catch (Exception ex)
         {
-            ShowToastError("Stream Failed", ex.Message);
+            await _platformHost.ClosePlayerWindowAsync();
+            ShowToastActionError(
+                "Stream Unavailable",
+                ex.Message,
+                "Download Instead",
+                () => _ = DownloadDirectMagnetAsync(magnetUri, context.DisplayTitle));
         }
+    }
+
+    private async Task StreamTorrentResultAsync(TorrentResult result)
+    {
+        await StreamSearchResultWithContextAsync(result, SearchVm.MediaDossier, []);
     }
 
     private async Task PlayDownloadAsync(DownloadItemViewModel item)

@@ -835,6 +835,7 @@ public sealed partial class SearchService
                 Type = candidate.Type,
                 Name = NullIfEmpty(GetStr(m, "name")) ?? candidate.Name,
                 Poster = NullIfEmpty(GetStr(m, "poster")) ?? candidate.Poster,
+                Background = NullIfEmpty(GetStr(m, "background")),
                 Rating = NullIfEmpty(GetStr(m, "imdbRating")),
                 Year = year,
                 Runtime = NullIfEmpty(GetStr(m, "runtime")),
@@ -846,7 +847,8 @@ public sealed partial class SearchService
                 Awards = NullIfEmpty(GetStr(m, "awards")),
                 EpisodesCount = epCount,
                 SeasonsCount = seasons.Count > 0 ? seasons.Count : null,
-                ImdbId = NullIfEmpty(GetStr(m, "imdb_id")) ?? candidate.Id
+                ImdbId = NullIfEmpty(GetStr(m, "imdb_id")) ?? candidate.Id,
+                Episodes = ParseCinemetaEpisodes(m)
             };
         }
         catch
@@ -1130,6 +1132,358 @@ public sealed partial class SearchService
         return matched;
     }
 
+    // ─── Public Cinemeta Catalog & Specific-Media Helpers (for Library) ─────
+
+    public async Task<List<LibraryItem>> FetchCinemetaCatalogAsync(
+        string type,
+        string? genre = null,
+        string? search = null,
+        string? sourceReason = null,
+        CancellationToken ct = default,
+        int skip = 0)
+    {
+        var normalizedType = string.Equals(type, "series", StringComparison.OrdinalIgnoreCase) ? "series" : "movie";
+        var skipSeg = skip > 0 ? $"/skip={skip}" : string.Empty;
+        string url;
+        if (!string.IsNullOrWhiteSpace(search))
+            url = $"https://v3-cinemeta.strem.io/catalog/{normalizedType}/top/search={Uri.EscapeDataString(search.Trim())}{skipSeg}.json";
+        else if (!string.IsNullOrWhiteSpace(genre))
+            url = $"https://v3-cinemeta.strem.io/catalog/{normalizedType}/top/genre={Uri.EscapeDataString(genre.Trim())}{skipSeg}.json";
+        else
+            url = $"https://v3-cinemeta.strem.io/catalog/{normalizedType}/top{skipSeg}.json";
+
+        try
+        {
+            using var doc = await FetchJsonAsync(url, null, TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+            if (!doc.RootElement.TryGetProperty("metas", out var metas) || metas.ValueKind != JsonValueKind.Array)
+                return [];
+
+            var list = new List<LibraryItem>();
+            foreach (var meta in metas.EnumerateArray())
+            {
+                if (meta.ValueKind != JsonValueKind.Object) continue;
+                var item = ParseCinemetaLibraryItem(meta, normalizedType, sourceReason);
+                if (item != null)
+                    list.Add(item);
+            }
+            return list;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    public async Task<LibraryItem?> FetchFullCinemetaItemAsync(
+        string type,
+        string imdbId,
+        string? sourceReason = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(imdbId) || !imdbId.StartsWith("tt", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var normalizedType = string.Equals(type, "series", StringComparison.OrdinalIgnoreCase) ? "series" : "movie";
+        var url = $"https://v3-cinemeta.strem.io/meta/{normalizedType}/{Uri.EscapeDataString(imdbId.Trim())}.json";
+        try
+        {
+            using var doc = await FetchJsonAsync(url, null, TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+            if (!doc.RootElement.TryGetProperty("meta", out var m) || m.ValueKind != JsonValueKind.Object)
+                return null;
+
+            return ParseCinemetaLibraryItem(m, normalizedType, sourceReason);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static LibraryItem? ParseCinemetaLibraryItem(JsonElement m, string fallbackType, string? sourceReason)
+    {
+        var id = NullIfEmpty(GetStr(m, "imdb_id")) ?? NullIfEmpty(GetStr(m, "id"));
+        var name = NullIfEmpty(GetStr(m, "name"));
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name))
+            return null;
+
+        var rawType = NullIfEmpty(GetStr(m, "type")) ?? fallbackType;
+        var itemType = string.Equals(rawType, "series", StringComparison.OrdinalIgnoreCase) ? "series" : "movie";
+        var episodes = ParseCinemetaEpisodes(m);
+        var seasonsCount = episodes.Where(e => e.Season > 0).Select(e => e.Season).Distinct().Count();
+        var genres = GetStringList(m, "genres");
+        if (genres.Count == 0) genres = GetStringList(m, "genre");
+        var year = NullIfEmpty(GetStr(m, "releaseInfo")) ?? NullIfEmpty(GetStr(m, "year"));
+
+        return new LibraryItem
+        {
+            ImdbId = id,
+            Type = itemType,
+            Name = name,
+            Poster = NullIfEmpty(GetStr(m, "poster")),
+            Background = NullIfEmpty(GetStr(m, "background")),
+            Rating = NullIfEmpty(GetStr(m, "imdbRating")),
+            Year = year,
+            Runtime = NullIfEmpty(GetStr(m, "runtime")),
+            Genres = genres,
+            Director = NullIfEmptyList(GetStringList(m, "director").Take(3).ToList()),
+            Cast = NullIfEmptyList(GetStringList(m, "cast").Take(5).ToList()),
+            Description = NullIfEmpty(GetStr(m, "description")),
+            Country = NullIfEmpty(GetStr(m, "country")),
+            Awards = NullIfEmpty(GetStr(m, "awards")),
+            EpisodesCount = episodes.Count > 0 ? episodes.Count : null,
+            SeasonsCount = seasonsCount > 0 ? seasonsCount : null,
+            Episodes = episodes,
+            SourceReason = sourceReason
+        };
+    }
+
+    private static List<LibraryEpisodeInfo> ParseCinemetaEpisodes(JsonElement metaObj)
+    {
+        var list = new List<LibraryEpisodeInfo>();
+        if (!metaObj.TryGetProperty("videos", out var videos) || videos.ValueKind != JsonValueKind.Array)
+            return list;
+
+        foreach (var v in videos.EnumerateArray())
+        {
+            if (v.ValueKind != JsonValueKind.Object) continue;
+            var season = v.TryGetProperty("season", out var sEl) && sEl.TryGetInt32(out var sNum) ? sNum : 0;
+            var episode = v.TryGetProperty("episode", out var eEl) && eEl.TryGetInt32(out var eNum)
+                ? eNum
+                : (v.TryGetProperty("number", out var nEl) && nEl.TryGetInt32(out var nNum) ? nNum : 0);
+
+            if (season < 0 || (season == 0 && episode == 0))
+                continue;
+
+            var epTitle = NullIfEmpty(GetStr(v, "name")) ?? NullIfEmpty(GetStr(v, "title")) ?? $"Episode {episode}";
+            var released = FormatTimeValue(NullIfEmpty(GetStr(v, "released")), "isoDatePrefix");
+
+            list.Add(new LibraryEpisodeInfo
+            {
+                Id = NullIfEmpty(GetStr(v, "id")) ?? $"{season}:{episode}",
+                Season = season,
+                Episode = episode,
+                Title = epTitle,
+                Overview = NullIfEmpty(GetStr(v, "overview")) ?? NullIfEmpty(GetStr(v, "description")),
+                Thumbnail = NullIfEmpty(GetStr(v, "thumbnail")),
+                Released = NullIfEmpty(released)
+            });
+        }
+
+        return list
+            .OrderBy(e => e.Season == 0 ? int.MaxValue : e.Season)
+            .ThenBy(e => e.Episode)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Searches public providers and exact Stremio/Torrentio endpoints for a specific movie
+    /// or series episode identified by Library metadata.
+    /// </summary>
+    public async Task<SearchResponse> SearchForSpecificMediaAsync(
+        MediaMetadata media,
+        int? season = null,
+        int? episode = null,
+        string? customQueryOverride = null,
+        CancellationToken ct = default)
+    {
+        var query = !string.IsNullOrWhiteSpace(customQueryOverride)
+            ? customQueryOverride.Trim()
+            : string.Equals(media.Type, "series", StringComparison.OrdinalIgnoreCase) && season.HasValue && episode.HasValue
+                ? $"{media.Name} S{season.Value:00}E{episode.Value:00}".Trim()
+                : media.Name.Trim();
+
+        if (string.IsNullOrWhiteSpace(query))
+            throw new ArgumentException("Media title cannot be empty.");
+
+        ct.ThrowIfCancellationRequested();
+
+        var cacheKey = $"media|{media.ImdbId ?? media.Name}|{season}|{episode}|{query}";
+        if (_searchCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
+            return cached.Response;
+
+        var config = CurrentConfig;
+        var sw = Stopwatch.StartNew();
+
+        var queryProviders = config.Providers
+            .Where(p => !string.Equals(p.Type, "stremio", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var stremioProviders = config.Providers
+            .Where(p => string.Equals(p.Type, "stremio", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var providerTasks = queryProviders.Select(async provider =>
+        {
+            var pSw = Stopwatch.StartNew();
+            try
+            {
+                var items = string.Equals(provider.Type, "json", StringComparison.OrdinalIgnoreCase)
+                    ? await RunJsonProviderAsync(provider, query, config.DefaultTrackers, ct).ConfigureAwait(false)
+                    : await RunHtmlProviderAsync(provider, query, config.DefaultTrackers, ct).ConfigureAwait(false);
+                pSw.Stop();
+
+                foreach (var item in items)
+                    ApplySpeedEstimate(item);
+
+                return (
+                    Stat: new ProviderStat
+                    {
+                        Name = provider.Name,
+                        Status = items.Count > 0 ? "ok" : "empty",
+                        Count = items.Count,
+                        DurationMs = pSw.ElapsedMilliseconds
+                    },
+                    Items: items);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                pSw.Stop();
+                return (
+                    Stat: new ProviderStat { Name = provider.Name, Status = "timeout", Count = 0, DurationMs = pSw.ElapsedMilliseconds, Error = "Timed out" },
+                    Items: new List<TorrentResult>());
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                pSw.Stop();
+                var (status, detail) = ClassifyProviderFailure(ex);
+                return (
+                    Stat: new ProviderStat { Name = provider.Name, Status = status, Count = 0, DurationMs = pSw.ElapsedMilliseconds, Error = detail },
+                    Items: new List<TorrentResult>());
+            }
+        }).ToArray();
+
+        var stremioTask = RunStremioForExactMediaAsync(
+            stremioProviders,
+            media.ImdbId,
+            media.Type,
+            season,
+            episode,
+            config.DefaultTrackers,
+            ct);
+
+        var settled = await Task.WhenAll(providerTasks).ConfigureAwait(false);
+        var stremioSettled = await stremioTask.ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+
+        var providerStats = settled.Select(s => s.Stat).ToList();
+        var rawResults = settled.SelectMany(s => s.Items).ToList();
+        foreach (var entry in stremioSettled)
+        {
+            providerStats.Add(entry.Stat);
+            rawResults.AddRange(entry.Items);
+        }
+
+        var sortedBySeeds = rawResults.OrderByDescending(r => r.Seeds).ToList();
+        var results = PartitionAndSortResults(sortedBySeeds, media);
+        sw.Stop();
+
+        var response = new SearchResponse
+        {
+            Query = query,
+            TotalRawHits = rawResults.Count,
+            Results = results,
+            ProviderStats = providerStats,
+            Media = media,
+            DurationMs = sw.ElapsedMilliseconds
+        };
+
+        PutCacheEntry(cacheKey, response);
+        return response;
+    }
+
+    private async Task<List<(ProviderStat Stat, List<TorrentResult> Items)>> RunStremioForExactMediaAsync(
+        IReadOnlyList<ProviderDefinition> stremioProviders,
+        string? imdbId,
+        string mediaType,
+        int? season,
+        int? episode,
+        IReadOnlyList<string> defaultTrackers,
+        CancellationToken ct)
+    {
+        var output = new List<(ProviderStat Stat, List<TorrentResult> Items)>();
+        if (stremioProviders.Count == 0 ||
+            string.IsNullOrWhiteSpace(imdbId) ||
+            !imdbId.StartsWith("tt", StringComparison.OrdinalIgnoreCase))
+        {
+            return output;
+        }
+
+        var isSeries = string.Equals(mediaType, "series", StringComparison.OrdinalIgnoreCase);
+        var tasks = stremioProviders.Select(async provider =>
+        {
+            string? endpoint = null;
+            if (!isSeries && !string.IsNullOrWhiteSpace(provider.MovieUrlTemplate))
+            {
+                endpoint = provider.MovieUrlTemplate.Replace("{{imdbId}}", Uri.EscapeDataString(imdbId), StringComparison.Ordinal);
+            }
+            else if (isSeries && !string.IsNullOrWhiteSpace(provider.SeriesUrlTemplate))
+            {
+                var tmpl = provider.SeriesUrlTemplate.Replace("{{imdbId}}", Uri.EscapeDataString(imdbId), StringComparison.Ordinal);
+                if (season.HasValue && episode.HasValue)
+                {
+                    tmpl = tmpl.Replace(":1:1.json", $":{season.Value}:{episode.Value}.json", StringComparison.Ordinal);
+                }
+                endpoint = tmpl;
+            }
+
+            if (string.IsNullOrWhiteSpace(endpoint))
+                return ((ProviderStat Stat, List<TorrentResult> Items)?)null;
+
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                using var doc = await FetchJsonAsync(endpoint, null, ProviderTimeout, ct).ConfigureAwait(false);
+                var items = ParseTorrentioStreamsJson(doc.RootElement, defaultTrackers, provider.Name, provider.IdPrefix);
+                foreach (var item in items)
+                    ApplySpeedEstimate(item);
+                sw.Stop();
+                return (new ProviderStat
+                {
+                    Name = provider.Name,
+                    Status = items.Count > 0 ? "ok" : "empty",
+                    Count = items.Count,
+                    DurationMs = sw.ElapsedMilliseconds
+                }, items);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                sw.Stop();
+                var (status, detail) = ClassifyProviderFailure(ex);
+                return (new ProviderStat
+                {
+                    Name = provider.Name,
+                    Status = status,
+                    Count = 0,
+                    DurationMs = sw.ElapsedMilliseconds,
+                    Error = detail
+                }, new List<TorrentResult>());
+            }
+        }).ToArray();
+
+        var settled = await Task.WhenAll(tasks).ConfigureAwait(false);
+        foreach (var entry in settled)
+        {
+            if (entry.HasValue)
+                output.Add(entry.Value);
+        }
+        return output;
+    }
+
     // ─── Unified & Progressive Search + Bounded TTL Cache ────────────────────
 
     public Task<SearchResponse> SearchAllAsync(string rawQuery, CancellationToken ct = default)
@@ -1384,11 +1738,17 @@ public sealed partial class SearchService
             var rawTitleBlock = GetStr(stream, "title");
             var lines = rawTitleBlock.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var title = lines.Length > 0 ? lines[0] : string.Empty;
-            if (string.IsNullOrWhiteSpace(title) &&
-                stream.TryGetProperty("behaviorHints", out var hints) &&
-                hints.ValueKind == JsonValueKind.Object)
+
+            int? fileIdx = null;
+            if (stream.TryGetProperty("fileIdx", out var rootIdxEl) && rootIdxEl.TryGetInt32(out var rootIdx) && rootIdx >= 0)
+                fileIdx = rootIdx;
+
+            if (stream.TryGetProperty("behaviorHints", out var hints) && hints.ValueKind == JsonValueKind.Object)
             {
-                title = GetStr(hints, "filename").Trim();
+                if (string.IsNullOrWhiteSpace(title))
+                    title = GetStr(hints, "filename").Trim();
+                if (!fileIdx.HasValue && hints.TryGetProperty("fileIdx", out var hintIdxEl) && hintIdxEl.TryGetInt32(out var hintIdx) && hintIdx >= 0)
+                    fileIdx = hintIdx;
             }
             if (string.IsNullOrWhiteSpace(title)) continue;
 
@@ -1433,7 +1793,8 @@ public sealed partial class SearchService
                 Seeds = seeds,
                 Peers = 0,
                 Time = string.Empty,
-                Magnet = BuildMagnet(hash, title, mergedTrackers)
+                Magnet = BuildMagnet(hash, title, mergedTrackers),
+                PreferredFileIndex = fileIdx
             });
         }
 

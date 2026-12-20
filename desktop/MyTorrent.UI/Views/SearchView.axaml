@@ -227,10 +227,14 @@
             <Border Grid.Column="0" Width="84" Height="124" CornerRadius="8" ClipToBounds="True"
                     Background="{DynamicResource SurfaceElevatedBrush}" Margin="0,0,16,0">
               <Panel>
+                <controls:ProceduralPosterView Cover="{Binding DossierProceduralCover}"
+                                               IsCompact="True"
+                                               IsVisible="{Binding ShowDossierProceduralCover}" />
                 <controls:LucideIcon Kind="film" Size="24" Foreground="{DynamicResource TextMutedBrush}"
-                                     IsVisible="{Binding !HasPosterBitmap}"
+                                     IsVisible="{Binding ShowDossierPosterLoading}"
                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-                <Image Source="{Binding PosterBitmap}" Stretch="UniformToFill" />
+                <Image Source="{Binding PosterBitmap}" Stretch="UniformToFill"
+                       IsVisible="{Binding HasPosterBitmap}" />
               </Panel>
             </Border>
             <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
@@ -245,10 +249,21 @@
                                FontWeight="SemiBold" Foreground="{DynamicResource WarningTextBrush}" />
                   </Border>
                 </StackPanel>
-                <Button Grid.Column="1" Classes="pill-btn" Padding="8,3" Command="{Binding ToggleDossierCollapsedCommand}"
-                        ToolTip.Tip="Collapse media dossier">
-                  <controls:LucideIcon Kind="chevron-up" Size="13" Foreground="{DynamicResource TextSecondaryBrush}" />
-                </Button>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Button Classes="pill-btn" Classes.selected="{Binding IsDossierInWatchlist}"
+                          Padding="10,4" Command="{Binding ToggleDossierWatchlistCommand}"
+                          ToolTip.Tip="Bookmark this title in your Library Watchlist">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <controls:LucideIcon Kind="{Binding DossierWatchlistIcon}" Size="12"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                      <TextBlock Text="{Binding DossierWatchlistLabel}" FontSize="11" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="pill-btn" Padding="8,3" Command="{Binding ToggleDossierCollapsedCommand}"
+                          ToolTip.Tip="Collapse media dossier">
+                    <controls:LucideIcon Kind="chevron-up" Size="13" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  </Button>
+                </StackPanel>
               </Grid>
               <TextBlock Text="{Binding MediaDossier.Name}" FontSize="19" FontWeight="Bold"
                          Foreground="{DynamicResource TextPrimaryBrush}" />

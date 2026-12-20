@@ -43,6 +43,7 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
     private bool _terminateRequested;
     private int _renderPending;
     private string? _pendingMediaUri;
+    private double _pendingStartSeconds;
 
     // Rooted native delegates so GC never collects them while libmpv holds function pointers
     private MpvGetProcAddressDelegate? _getProcAddressDelegate;
@@ -69,7 +70,12 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
             {
                 // Mandatory for OpenGL render-context embedding (prevents spawning a separate OS window)
                 SetOption(mpv, "vo", "libmpv");
-                SetOption(mpv, "hwdec", hardwareDecoding ? "auto-safe" : "no");
+                // Use zero-copy VideoToolbox on macOS; use copy-back hwdec on Windows/Linux so WGL/ANGLE/OpenGL
+                // frame presentation never stalls on D3D11<->OpenGL interop or skips frames.
+                var hwdecMode = !hardwareDecoding
+                    ? "no"
+                    : OperatingSystem.IsMacOS() ? "auto-safe" : "auto-copy";
+                SetOption(mpv, "hwdec", hwdecMode);
                 SetOption(mpv, "keep-open", "yes");
                 SetOption(mpv, "idle", "yes");
                 SetOption(mpv, "osc", "no");
@@ -79,12 +85,13 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
                 SetOption(mpv, "terminal", "no");
                 SetOption(mpv, "volume-max", "150");
                 SetOption(mpv, "cache", "yes");
-                SetOption(mpv, "cache-pause-initial", "no");
-                SetOption(mpv, "cache-pause-wait", "1");
-                SetOption(mpv, "demuxer-readahead-secs", "20");
-                SetOption(mpv, "demuxer-max-bytes", "128MiB");
+                SetOption(mpv, "cache-pause-initial", "yes");
+                SetOption(mpv, "cache-pause-wait", "2");
+                SetOption(mpv, "demuxer-readahead-secs", "30");
+                SetOption(mpv, "demuxer-max-bytes", "150MiB");
                 SetOption(mpv, "demuxer-max-back-bytes", "32MiB");
                 SetOption(mpv, "demuxer-mkv-probe-start-time", "no");
+                SetOption(mpv, "video-sync", "audio");
                 SetOption(mpv, "stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5");
                 SetOption(mpv, "tone-mapping", "bt.2446a");
                 SetOption(mpv, "sub-auto", "fuzzy");
@@ -117,9 +124,10 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
         }
     }
 
-    public void LoadMedia(string uriOrPath)
+    public void LoadMedia(string uriOrPath, double startSeconds = 0)
     {
         var needRenderKick = false;
+        var effectiveStart = startSeconds >= 2.5 ? startSeconds : 0;
         lock (_sync)
         {
             if (_mpv == IntPtr.Zero) return;
@@ -129,11 +137,17 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
                 // Defer loadfile until OnOpenGlRender creates the render context; calling loadfile
                 // before _renderCtx is set causes vo=libmpv to abort immediately ("No render context set").
                 _pendingMediaUri = uriOrPath;
+                _pendingStartSeconds = effectiveStart;
                 needRenderKick = _glInitialized;
             }
             else
             {
                 _pendingMediaUri = null;
+                _pendingStartSeconds = 0;
+                MpvNative.mpv_set_property_string(
+                    _mpv,
+                    "start",
+                    effectiveStart > 0 ? effectiveStart.ToString("0.###", CultureInfo.InvariantCulture) : "none");
                 MpvNative.SetPropertyFlag(_mpv, "pause", false);
                 MpvNative.CommandAsync(_mpv, "loadfile", uriOrPath, "replace");
                 needRenderKick = true;
@@ -392,6 +406,7 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
         renderParams[2] = new MpvRenderParam { Type = MpvRenderParamType.BlockForTargetTime, Data = (IntPtr)(&blockForTargetTime) };
         renderParams[3] = new MpvRenderParam { Type = MpvRenderParamType.Invalid, Data = IntPtr.Zero };
 
+        _ = MpvNative.mpv_render_context_update(renderCtx);
         MpvNative.mpv_render_context_render(renderCtx, renderParams);
         MpvNative.mpv_render_context_report_swap(renderCtx);
     }
@@ -443,7 +458,13 @@ public sealed unsafe class MpvVideoView : OpenGlControlBase, IDisposable
             if (!string.IsNullOrEmpty(_pendingMediaUri))
             {
                 var queuedUri = _pendingMediaUri;
+                var queuedStart = _pendingStartSeconds;
                 _pendingMediaUri = null;
+                _pendingStartSeconds = 0;
+                MpvNative.mpv_set_property_string(
+                    _mpv,
+                    "start",
+                    queuedStart > 0 ? queuedStart.ToString("0.###", CultureInfo.InvariantCulture) : "none");
                 MpvNative.SetPropertyFlag(_mpv, "pause", false);
                 MpvNative.CommandAsync(_mpv, "loadfile", queuedUri, "replace");
             }

@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'MyTorrent v4.1.0 — Cross-Platform BitTorrent Search, GPU Streamer & P2P Client',
+  title: 'MyTorrent v4.2.0 — Cross-Platform BitTorrent Search, IMDb Library & GPU Streamer',
   description:
-    'Search 11 public BitTorrent indexes concurrently with automatic movie & series dossiers, SSRF-hardened magnet resolution, and zero-copy GPU libmpv streaming. Available for Windows (PowerShell / Scoop / .exe), macOS (Homebrew / curl / .dmg), and Linux (Snap / curl / .deb / AppImage).',
+    'Search 11 public BitTorrent indexes concurrently, browse an IMDb-backed Library with Featured Spotlight, Continue Watching, Watchlist & procedural fallback covers, pick highest-seeder streams or downloads, and enjoy smooth GPU libmpv playback on Windows, macOS, and Linux.',
   openGraph: {
-    title: 'MyTorrent — Cross-Platform BitTorrent Search & GPU Media Streamer',
+    title: 'MyTorrent v4.2.0 — Cross-Platform BitTorrent Search, Library & GPU Streamer',
     description:
-      'Open-source 11-source BitTorrent search portal & native Windows/macOS/Linux desktop app powered by .NET 10, Avalonia 12, MonoTorrent, and libmpv.',
+      'Open-source 11-source BitTorrent search portal & native Windows/macOS/Linux desktop app with IMDb Library, Continue Watching, highest-seeder Stream/Download picker, and smooth libmpv streaming.',
     type: 'website',
   },
 };
