@@ -29,7 +29,13 @@ public sealed record StreamStatsSnapshot(
     string StateLabel,
     string SpeedText,
     int Peers,
-    double BufferedPct);
+    double BufferedPct,
+    long DownloadRateBytesPerSec = 0,
+    long FileLengthBytes = 0,
+    long InitialPieceDownloadedBytes = 0,
+    long InitialPieceLengthBytes = 0,
+    bool IsWaitingForInitialPiece = false,
+    bool IsWaitingForMetadata = false);
 
 public sealed class TorrentEngineService : IAsyncDisposable
 {
@@ -1492,7 +1498,7 @@ public sealed class TorrentEngineService : IAsyncDisposable
                         ClearPausedDownloadState(existingId, "Streaming", forceSave: wasExistingPaused);
 
                     streamUri = _mediaHttpServer.Register(manager, targetFile, requester, sessionToken);
-                    await WaitForInitialPieceWithTimeoutAsync(manager, targetFile, StreamInitialPieceTimeout, ct);
+                    await WaitForInitialPieceWithTimeoutAsync(manager, targetFile, StreamInitialPieceTimeout, ct, requester);
                 }
 
                 var subtitleUris = new List<string>();
@@ -1666,13 +1672,24 @@ public sealed class TorrentEngineService : IAsyncDisposable
         }
     }
 
-    private static async Task WaitForInitialPieceWithTimeoutAsync(TorrentManager manager, ITorrentManagerFile targetFile, TimeSpan timeout, CancellationToken ct)
+    private static async Task WaitForInitialPieceWithTimeoutAsync(
+        TorrentManager manager,
+        ITorrentManagerFile targetFile,
+        TimeSpan timeout,
+        CancellationToken ct,
+        FastStreamingPieceRequester? requester = null)
     {
         var firstPiece = targetFile.StartPieceIndex;
         if (manager.Bitfield[firstPiece]) return;
 
-        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
-        var nextNudge = Environment.TickCount64 + 10_000;
+        var startTicks = Environment.TickCount64;
+        var baseDeadline = startTicks + (long)timeout.TotalMilliseconds;
+        var allowActivityGrace = timeout >= TimeSpan.FromSeconds(5);
+        var maxDeadline = allowActivityGrace ? baseDeadline + 25_000 : baseDeadline;
+        var lastPartialBytes = requester?.GetPartialPieceBytes(firstPiece) ?? 0;
+        var lastActivityTicks = startTicks;
+        var nextNudge = startTicks + 10_000;
+
         while (!manager.Bitfield[firstPiece])
         {
             ct.ThrowIfCancellationRequested();
@@ -1680,8 +1697,22 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 throw new InvalidOperationException("Stream stopped before the first media chunk could be downloaded.");
 
             var now = Environment.TickCount64;
-            if (now >= deadline)
-                throw new TimeoutException($"Stream timed out after {Math.Max(1, (int)timeout.TotalSeconds)}s waiting for the first video chunk (no active seeders). Try Download Instead.");
+            var partialBytes = requester?.GetPartialPieceBytes(firstPiece) ?? 0;
+            if (partialBytes > lastPartialBytes || manager.Monitor.DownloadRate >= 25_000)
+            {
+                lastPartialBytes = Math.Max(lastPartialBytes, partialBytes);
+                lastActivityTicks = now;
+            }
+
+            if (now >= baseDeadline)
+            {
+                var hasRecentBlockProgress = allowActivityGrace &&
+                    (lastPartialBytes > 0 || manager.Monitor.DownloadRate >= 25_000) &&
+                    (now - lastActivityTicks <= 12_000) &&
+                    now < maxDeadline;
+                if (!hasRecentBlockProgress)
+                    throw new TimeoutException($"Stream timed out after {Math.Max(1, (int)Math.Round((now - startTicks) / 1000.0))}s waiting for the first video chunk (no active seeders). Try Download Instead.");
+            }
 
             if (now >= nextNudge)
             {
@@ -1834,20 +1865,32 @@ public sealed class TorrentEngineService : IAsyncDisposable
                 {
                     string label;
                     double pct;
-                    if (!activeMgr.HasMetadata)
+                    var downRate = activeMgr.Monitor.DownloadRate;
+                    var fileLen = _activeStreamFile?.Length ?? 0;
+                    long pieceLen = activeMgr.Torrent?.PieceLength ?? 0;
+                    long partialBytes = 0;
+                    var waitingMetadata = !activeMgr.HasMetadata;
+                    var waitingFirstPiece = !waitingMetadata && _activeStreamFile != null && !activeMgr.Bitfield[_activeStreamFile.StartPieceIndex];
+
+                    if (waitingMetadata)
                     {
                         label = $"Connecting to P2P swarm… (Peers: {activeMgr.OpenConnections})";
                         pct = 0;
                     }
-                    else if (_activeStreamFile != null && !activeMgr.Bitfield[_activeStreamFile.StartPieceIndex])
+                    else if (waitingFirstPiece && _activeStreamFile != null)
                     {
-                        label = $"Buffering first chunk… ↓ {SearchService.HumanizeSize(activeMgr.Monitor.DownloadRate)}/s  ·  Peers: {activeMgr.OpenConnections}";
-                        pct = Math.Clamp(_activeStreamFile.BitField.PercentComplete, 0, 99);
+                        var hex = activeMgr.InfoHashes.V1OrV2.ToHex();
+                        if (_streamRequesters.TryGetValue(hex, out var req))
+                            partialBytes = req.GetPartialPieceBytes(_activeStreamFile.StartPieceIndex);
+
+                        var piecePct = pieceLen > 0 ? Math.Clamp((double)partialBytes / pieceLen * 100.0, 0, 99) : 0;
+                        pct = Math.Max(Math.Clamp(_activeStreamFile.BitField.PercentComplete, 0, 99), piecePct);
+                        label = $"Buffering first chunk ({pct:0}%)… ↓ {SearchService.HumanizeSize(downRate)}/s  ·  Peers: {activeMgr.OpenConnections}";
                     }
                     else
                     {
                         var filePct = _activeStreamFile?.BitField.PercentComplete ?? activeMgr.Progress;
-                        label = $"↓ {SearchService.HumanizeSize(activeMgr.Monitor.DownloadRate)}/s  ·  Peers: {activeMgr.OpenConnections}  ·  {filePct:0.0}%";
+                        label = $"↓ {SearchService.HumanizeSize(downRate)}/s  ·  Peers: {activeMgr.OpenConnections}  ·  {filePct:0.0}%";
                         pct = filePct;
                     }
 
@@ -1855,7 +1898,13 @@ public sealed class TorrentEngineService : IAsyncDisposable
                         activeMgr.State.ToString(),
                         label,
                         activeMgr.OpenConnections,
-                        pct));
+                        pct,
+                        DownloadRateBytesPerSec: downRate,
+                        FileLengthBytes: fileLen,
+                        InitialPieceDownloadedBytes: partialBytes,
+                        InitialPieceLengthBytes: pieceLen,
+                        IsWaitingForInitialPiece: waitingFirstPiece,
+                        IsWaitingForMetadata: waitingMetadata));
                 }
             });
         }

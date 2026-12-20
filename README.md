@@ -7,10 +7,10 @@
 A fast, lightweight **cross-platform desktop BitTorrent search, zero-copy GPU video streamer, and download client** (`desktop/`) for **macOS, Windows, and Linux**, paired with a Next.js **Web search portal** (`web/`) powered by a shared, OTA-updatable `providers.json` catalog.
 
 > [!TIP]
-> ### ✨ What's New in v4.1.0
-> - **Windows 10/11 Standard Chrome & Title Overlay Fix**: Removed Avalonia's overlapping drawn title label and duplicate fullscreen button cleanly on Windows, keeping standard Minimize, Maximize/Restore (double-click + Snap Layouts), and Close controls.
-> - **Unlimited Search Hits (Desktop & Web)**: Removed artificial result limits (60 / 45 / 35 / 100 caps) so every query surfaces all available hits across sources.
-> - **Multi-Environment Installers & Packaging**: Added **Homebrew Cask** (`brew`), **Snap** (`snap`), **Scoop** (`bucket/mytorrent.json`), **Debian/Ubuntu** (`.deb`), **macOS/Linux Shell** (`curl | bash`), and an enriched Web overview + CLI selector.
+> ### ✨ What's New in v4.2.0
+> - **IMDb-Powered Library & Featured Spotlight**: New **Library** tab backed by Cinemeta/TVMaze metadata with a hero Featured Spotlight banner, **Movies / Series** toggle, vertical dynamic-loading poster grid, and procedurally generated fallback covers when artwork is unavailable.
+> - **Continue Watching, Watchlist & Highest-Seeder Picker**: Resume playback with saved timestamps and progress bars, track series episode progression, and click any title to pick from eligible torrents sorted by highest seeder count across every quality, resolution, and size — with both **Stream** and **Download** actions.
+> - **Smoother `libmpv` Playback**: Fixed frame-skipping and lag with `hwdec=auto-copy` on Windows/Linux (`auto-safe` on macOS), `cache-pause-initial=yes`, removed `LayoutUpdated` seekbar thrashing, and expanded streaming lookahead (`FastAheadPieces=8`, `WarmAheadPieces=24`).
 
 ---
 
@@ -30,6 +30,10 @@ A fast, lightweight **cross-platform desktop BitTorrent search, zero-copy GPU vi
 
 Built with **.NET 10**, **Avalonia 12 + ShadUI**, **MonoTorrent**, and GPU-composited **`libmpv`** (`desktop/MyTorrent.Desktop.sln`), shipping self-contained builds for **macOS (Apple Silicon & Intel)**, **Windows x64**, and **Linux x64**:
 
+- **IMDb-Backed Library & Watchlist Ecosystem**:
+  - Dedicated **Library** view featuring a spotlight hero banner, **Movies / Series** toggle, dynamic-loading vertical poster grid, and procedurally generated fallback covers when remote artwork is unavailable.
+  - Personalized recommendations seeded from your search history, **Continue Watching** with saved resume timestamps and progress bars, **Watchlist** toggling, and automatic series episode progression.
+  - Title detail modal surfaces eligible torrents sorted by highest seeder count across all qualities, resolutions, and sizes with one-click **Stream** and **Download** buttons.
 - **Multi-Source Progressive Search & Media Dossiers**:
   - Searches across **11 public sources & tracker APIs** (`ThePirateBay`, `Knaben`, `TorrentsCSV`, `YTS`, `Torrentio`, `LimeTorrents`, `InternetArchive`, `Nyaa`, `SubsPlease`, `1337x`, `EZTV`) driven declaratively by `web/public/providers.json`.
   - Automatic **Movie & Series Dossiers** (via Cinemeta + TVMaze) with poster artwork, IMDb rating, runtime, cast, genres, expandable synopsis, Exact-Match partitioning, Sort & Filter pills (`Exact Matches`, `4K / 1080p`, provider filter, inline keyword filter), clickable source status chips, smart streamability detection, and a 3-tier download speed estimate.
@@ -47,10 +51,10 @@ Built with **.NET 10**, **Avalonia 12 + ShadUI**, **MonoTorrent**, and GPU-compo
 ### Download & Install
 
 Download the installer or package for your OS from [GitHub Releases](https://github.com/Hurley2017/Magnet2Torrent/releases) (or use the versionless `releases/latest/download/` links on the web portal):
-- **macOS (Apple Silicon)**: `MyTorrent-4.1.0-osx-arm64.dmg` (`MyTorrent-osx-arm64.dmg`)
-- **macOS (Intel)**: `MyTorrent-4.1.0-osx-x64.dmg` (`MyTorrent-osx-x64.dmg`)
-- **Windows (x64)**: `MyTorrent-Setup-4.1.0-win-x64.exe` (`MyTorrent-Setup-win-x64.exe`)
-- **Linux (x64)**: `MyTorrent-4.1.0-linux-x64.AppImage`, `MyTorrent-4.1.0-linux-x64.deb`, `MyTorrent-4.1.0-linux-x64.snap`, or `MyTorrent-4.1.0-linux-x64.tar.gz`
+- **macOS (Apple Silicon)**: `MyTorrent-4.2.0-osx-arm64.dmg` (`MyTorrent-osx-arm64.dmg`)
+- **macOS (Intel)**: `MyTorrent-4.2.0-osx-x64.dmg` (`MyTorrent-osx-x64.dmg`)
+- **Windows (x64)**: `MyTorrent-Setup-4.2.0-win-x64.exe` (`MyTorrent-Setup-win-x64.exe`)
+- **Linux (x64)**: `MyTorrent-4.2.0-linux-x64.AppImage`, `MyTorrent-4.2.0-linux-x64.deb`, `MyTorrent-4.2.0-linux-x64.snap`, or `MyTorrent-4.2.0-linux-x64.tar.gz`
 
 **Install by Environment:**
 - **Windows — PowerShell (`irm | iex`):**

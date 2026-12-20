@@ -1,6 +1,4 @@
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
-using System.Net.Http;
 using System.Text.RegularExpressions;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -14,15 +12,15 @@ namespace MyTorrent.UI.ViewModels;
 
 public sealed partial class SearchViewModel : ObservableObject
 {
-    private static readonly HttpClient PosterHttp = new() { Timeout = TimeSpan.FromSeconds(8) };
-    private static readonly ConcurrentDictionary<string, byte[]> PosterCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Regex HighDefRegex = new(@"\b(2160p|4k|uhd|1080p)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private readonly SearchService _searchService;
     private readonly SettingsService _settingsService;
     private readonly AppSettings _settings;
     private readonly IAppPlatformHost _platformHost;
+    private readonly LibraryService? _libraryService;
     private readonly Func<TorrentResult, Task> _onStreamResult;
+    private readonly Func<TorrentResult, MediaMetadata?, IReadOnlyList<TorrentResult>, Task>? _onStreamResultWithContext;
     private readonly Func<TorrentResult, Task> _onDownloadResult;
     private readonly Action<string, string> _showToastInfo;
     private readonly Action<string, string> _showToastError;
@@ -55,8 +53,11 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty] private int _totalFilteredCount;
     [ObservableProperty] private MediaMetadata? _mediaDossier;
     [ObservableProperty] private Bitmap? _posterBitmap;
+    [ObservableProperty] private bool _isPosterUnavailable;
+    [ObservableProperty] private ProceduralCoverSpec? _dossierProceduralCover;
     [ObservableProperty] private bool _isDossierSynopsisExpanded;
     [ObservableProperty] private bool _isDossierCollapsed;
+    [ObservableProperty] private bool _isDossierInWatchlist;
 
     [ObservableProperty] private ObservableCollection<TorrentResult> _filteredResults = new();
     public ObservableCollection<string> RecentSearches { get; } = new();
@@ -81,8 +82,12 @@ public sealed partial class SearchViewModel : ObservableObject
     public bool ShowExpandedDossier => HasMediaDossier && !IsDossierCollapsed;
     public bool ShowCollapsedDossierBar => HasMediaDossier && IsDossierCollapsed;
     public bool HasPosterBitmap => PosterBitmap != null;
+    public bool ShowDossierProceduralCover => PosterBitmap == null && IsPosterUnavailable && DossierProceduralCover != null;
+    public bool ShowDossierPosterLoading => PosterBitmap == null && !IsPosterUnavailable;
     public int DossierSynopsisMaxLines => IsDossierSynopsisExpanded ? 24 : 2;
     public string DossierSynopsisToggleText => IsDossierSynopsisExpanded ? "Show less" : "Show more";
+    public string DossierWatchlistLabel => IsDossierInWatchlist ? "In Watchlist" : "+ Watchlist";
+    public string DossierWatchlistIcon => IsDossierInWatchlist ? "bookmark-check" : "bookmark";
     public bool HasRecentSearches => RecentSearches.Count > 0;
     public bool HasActiveFilters =>
         FilterExactOnly ||
@@ -103,18 +108,27 @@ public sealed partial class SearchViewModel : ObservableObject
         Action<string, string> showToastInfo,
         Action<string, string> showToastError,
         Action onOpenMagnetPrompt,
-        Func<Task> onOpenTorrentFile)
+        Func<Task> onOpenTorrentFile,
+        LibraryService? libraryService = null,
+        Func<TorrentResult, MediaMetadata?, IReadOnlyList<TorrentResult>, Task>? onStreamResultWithContext = null)
     {
         _searchService = searchService;
         _settingsService = settingsService;
         _settings = settings;
         _platformHost = platformHost;
+        _libraryService = libraryService;
         _onStreamResult = onStreamResult;
+        _onStreamResultWithContext = onStreamResultWithContext;
         _onDownloadResult = onDownloadResult;
         _showToastInfo = showToastInfo;
         _showToastError = showToastError;
         _onOpenMagnetPrompt = onOpenMagnetPrompt;
         _onOpenTorrentFile = onOpenTorrentFile;
+
+        if (_libraryService != null)
+        {
+            _libraryService.LibraryStateChanged += () => Dispatcher.UIThread.Post(RefreshDossierWatchlistState);
+        }
 
         foreach (var s in _settings.RecentSearches.Take(8))
             RecentSearches.Add(s);
@@ -141,13 +155,45 @@ public sealed partial class SearchViewModel : ObservableObject
     {
         IsDossierSynopsisExpanded = false;
         IsDossierCollapsed = false;
+        DossierProceduralCover = value != null
+            ? ProceduralCoverGenerator.Create(value.Name, value.ImdbId, value.Type)
+            : null;
+        IsPosterUnavailable = value != null && string.IsNullOrWhiteSpace(value.Poster);
+        RefreshDossierWatchlistState();
         OnPropertyChanged(nameof(HasMediaDossier));
         OnPropertyChanged(nameof(ShowExpandedDossier));
         OnPropertyChanged(nameof(ShowCollapsedDossierBar));
         _ = LoadPosterAsync(value?.Poster);
     }
 
-    partial void OnPosterBitmapChanged(Bitmap? value) => OnPropertyChanged(nameof(HasPosterBitmap));
+    partial void OnIsDossierInWatchlistChanged(bool value)
+    {
+        OnPropertyChanged(nameof(DossierWatchlistLabel));
+        OnPropertyChanged(nameof(DossierWatchlistIcon));
+    }
+
+    private void RefreshDossierWatchlistState()
+    {
+        IsDossierInWatchlist = MediaDossier != null &&
+                               (_libraryService?.IsInWatchlist(MediaDossier.ImdbId, MediaDossier.Name) ?? false);
+    }
+
+    partial void OnPosterBitmapChanged(Bitmap? value)
+    {
+        if (value != null)
+            IsPosterUnavailable = false;
+        OnPropertyChanged(nameof(HasPosterBitmap));
+        OnPropertyChanged(nameof(ShowDossierProceduralCover));
+        OnPropertyChanged(nameof(ShowDossierPosterLoading));
+    }
+
+    partial void OnIsPosterUnavailableChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowDossierProceduralCover));
+        OnPropertyChanged(nameof(ShowDossierPosterLoading));
+    }
+
+    partial void OnDossierProceduralCoverChanged(ProceduralCoverSpec? value) => OnPropertyChanged(nameof(ShowDossierProceduralCover));
     partial void OnIsDossierSynopsisExpandedChanged(bool value)
     {
         OnPropertyChanged(nameof(DossierSynopsisMaxLines));
@@ -281,6 +327,18 @@ public sealed partial class SearchViewModel : ObservableObject
     private void ToggleDossierCollapsed() => IsDossierCollapsed = !IsDossierCollapsed;
 
     [RelayCommand]
+    private void ToggleDossierWatchlist()
+    {
+        if (MediaDossier == null || _libraryService == null) return;
+        var reason = string.IsNullOrWhiteSpace(Query) ? "From Search" : $"Searched \"{Query.Trim()}\"";
+        var saved = _libraryService.ToggleWatchlistFromMedia(MediaDossier, reason);
+        IsDossierInWatchlist = saved;
+        _showToastInfo(
+            saved ? "Added to Watchlist" : "Removed from Watchlist",
+            MediaDossier.Name);
+    }
+
+    [RelayCommand]
     private void SelectProviderStat(ProviderStat? stat)
     {
         if (stat == null || string.IsNullOrWhiteSpace(stat.Name)) return;
@@ -300,7 +358,10 @@ public sealed partial class SearchViewModel : ObservableObject
     private async Task StreamResultAsync(TorrentResult? result)
     {
         if (result == null) return;
-        await _onStreamResult(result);
+        if (_onStreamResultWithContext != null)
+            await _onStreamResultWithContext(result, MediaDossier, _allRawResults.ToList());
+        else
+            await _onStreamResult(result);
     }
 
     [RelayCommand]
@@ -439,6 +500,7 @@ public sealed partial class SearchViewModel : ObservableObject
                 onMediaResolved: media =>
                 {
                     if (ct.IsCancellationRequested || _currentSearchFinalized) return;
+                    _libraryService?.RecordSearchMedia(trimmed, media);
                     Dispatcher.UIThread.Post(() =>
                     {
                         if (!ct.IsCancellationRequested && myGen == Interlocked.Read(ref _searchGeneration))
@@ -451,6 +513,8 @@ public sealed partial class SearchViewModel : ObservableObject
             if (ct.IsCancellationRequested || myGen != Interlocked.Read(ref _searchGeneration)) return;
             _currentSearchFinalized = true;
             _currentResponse = response;
+            if (response.Media != null)
+                _libraryService?.RecordSearchMedia(trimmed, response.Media);
             ApplyCompletedResponse(response);
         }
         catch (OperationCanceledException)
@@ -605,25 +669,22 @@ public sealed partial class SearchViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(posterUrl))
         {
             PosterBitmap = null;
+            IsPosterUnavailable = MediaDossier != null;
             return;
         }
 
         try
         {
-            if (!PosterCache.TryGetValue(posterUrl, out var bytes))
-            {
-                bytes = await PosterHttp.GetByteArrayAsync(posterUrl).ConfigureAwait(false);
-                if (PosterCache.Count > 40) PosterCache.Clear();
-                PosterCache[posterUrl] = bytes;
-            }
-
+            var bmp = await PosterImageCache.LoadBitmapAsync(posterUrl).ConfigureAwait(false);
             if (gen != Interlocked.Read(ref _posterGeneration)) return;
-            using var ms = new MemoryStream(bytes);
-            var bmp = new Bitmap(ms);
             Dispatcher.UIThread.Post(() =>
             {
                 if (gen == Interlocked.Read(ref _posterGeneration))
+                {
                     PosterBitmap = bmp;
+                    if (bmp == null)
+                        IsPosterUnavailable = true;
+                }
             });
         }
         catch
@@ -631,7 +692,10 @@ public sealed partial class SearchViewModel : ObservableObject
             Dispatcher.UIThread.Post(() =>
             {
                 if (gen == Interlocked.Read(ref _posterGeneration))
+                {
                     PosterBitmap = null;
+                    IsPosterUnavailable = true;
+                }
             });
         }
     }

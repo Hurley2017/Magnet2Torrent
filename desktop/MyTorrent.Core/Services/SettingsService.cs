@@ -12,6 +12,8 @@ public sealed class SettingsService
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    private readonly object _saveLock = new();
+
     public string AppDataDirectory { get; }
     public string SettingsFilePath { get; }
 
@@ -105,6 +107,9 @@ public sealed class SettingsService
                     if (string.IsNullOrWhiteSpace(loaded.ProviderConfigUrl))
                         loaded.ProviderConfigUrl = "https://magnet2torrent-iota.vercel.app/providers.json";
                     loaded.RecentSearches ??= new List<string>();
+                    loaded.LibraryWatched ??= new List<WatchHistoryEntry>();
+                    loaded.Watchlist ??= new List<LibraryItem>();
+                    loaded.SearchMediaHistory ??= new List<RecentSearchMediaEntry>();
                     return loaded;
                 }
             }
@@ -123,8 +128,13 @@ public sealed class SettingsService
 
     public void Save(AppSettings settings)
     {
-        Directory.CreateDirectory(AppDataDirectory);
-        var json = JsonSerializer.Serialize(settings, JsonOptions);
-        File.WriteAllText(SettingsFilePath, json);
+        lock (_saveLock)
+        {
+            Directory.CreateDirectory(AppDataDirectory);
+            var json = JsonSerializer.Serialize(settings, JsonOptions);
+            var tmpPath = SettingsFilePath + $".tmp.{Guid.NewGuid():N}";
+            File.WriteAllText(tmpPath, json);
+            File.Move(tmpPath, SettingsFilePath, overwrite: true);
+        }
     }
 }

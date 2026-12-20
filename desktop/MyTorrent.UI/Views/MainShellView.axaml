@@ -66,6 +66,21 @@
               </Panel>
             </Button>
 
+            <!-- Library (IMDb Watchlists & Personalized Catalog) -->
+            <Button Classes="nav-item" Classes.active="{Binding IsLibraryTab}" Classes.icon-only="{Binding IsSidebarCollapsed}"
+                    Command="{Binding SelectTabCommand}" CommandParameter="Library"
+                    ToolTip.Tip="IMDb Library, Watchlists &amp; Continue Watching (Ctrl/Cmd+4)">
+              <Panel>
+                <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsSidebarCollapsed}">
+                  <controls:LucideIcon Kind="library" Size="17" Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="Library" FontSize="13" VerticalAlignment="Center" />
+                </StackPanel>
+                <controls:LucideIcon Kind="library" Size="18" Foreground="{DynamicResource TextPrimaryBrush}"
+                                     IsVisible="{Binding IsSidebarCollapsed}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Panel>
+            </Button>
+
             <!-- Downloads -->
             <Button Classes="nav-item" Classes.active="{Binding IsDownloadsTab}" Classes.icon-only="{Binding IsSidebarCollapsed}"
                     Command="{Binding SelectTabCommand}" CommandParameter="Downloads"
@@ -182,6 +197,7 @@
         <!-- Active Tab Content -->
         <Panel Grid.Row="1">
           <views:SearchView x:Name="SearchViewControl" DataContext="{Binding SearchVm}" IsVisible="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).IsSearchTab}" />
+          <views:LibraryView DataContext="{Binding LibraryVm}" IsVisible="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).IsLibraryTab}" />
           <views:DownloadsView DataContext="{Binding DownloadsVm}" IsVisible="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).IsDownloadsTab}" />
           <views:SettingsView DataContext="{Binding SettingsVm}" IsVisible="{Binding $parent[UserControl].((vm:MainShellViewModel)DataContext).IsSettingsTab}" />
         </Panel>

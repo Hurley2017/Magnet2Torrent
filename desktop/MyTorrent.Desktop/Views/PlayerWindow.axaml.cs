@@ -27,6 +27,10 @@ public partial class PlayerWindow : Window
     private int _lastTrackCount;
     private bool _eofAnnounced;
     private WindowState _previousWindowState = WindowState.Normal;
+    private double _pendingResumeSeconds;
+    private long _resumeGuardUntilTicks;
+    private bool _resumeSeekDispatched;
+    private long _lastProgressEmitTicks;
 
     public PlayerViewModel ViewModel { get; } = new();
 
@@ -72,7 +76,8 @@ public partial class PlayerWindow : Window
 
         WireViewModelEvents();
 
-        LayoutUpdated += (_, _) => UpdateBarVisuals();
+        SeekTrackHost.SizeChanged += (_, _) => UpdateBarVisuals();
+        VolumeTrackHost.SizeChanged += (_, _) => UpdateBarVisuals();
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(PlayerViewModel.PositionMs) or nameof(PlayerViewModel.DurationMs)
@@ -113,22 +118,32 @@ public partial class PlayerWindow : Window
             var playFrac = ViewModel.DurationMs > 0 ? Math.Clamp(ViewModel.PositionMs / ViewModel.DurationMs, 0, 1) : 0;
             var bufFrac = Math.Clamp(ViewModel.BufferedFraction, playFrac, 1);
 
-            SeekPlayedFill.Width = seekWidth * playFrac;
-            SeekBufferedFill.Width = seekWidth * bufFrac;
-            // Light segment: bytes received for the piece still downloading (not yet consumable)
+            var playedW = seekWidth * playFrac;
+            var bufferedW = seekWidth * bufFrac;
             var progFrac = Math.Clamp(ViewModel.BufferedProgressFraction, bufFrac, 1);
-            SeekProgressFill.Width = seekWidth * progFrac;
-            var thumbLeft = Math.Clamp(seekWidth * playFrac - 7, 0, Math.Max(0, seekWidth - 14));
-            SeekThumb.Margin = new Thickness(thumbLeft, 0, 0, 0);
+            var progW = seekWidth * progFrac;
+            var thumbLeft = Math.Clamp(playedW - 7, 0, Math.Max(0, seekWidth - 14));
+
+            if (double.IsNaN(SeekPlayedFill.Width) || Math.Abs(SeekPlayedFill.Width - playedW) > 0.25)
+                SeekPlayedFill.Width = playedW;
+            if (double.IsNaN(SeekBufferedFill.Width) || Math.Abs(SeekBufferedFill.Width - bufferedW) > 0.25)
+                SeekBufferedFill.Width = bufferedW;
+            if (double.IsNaN(SeekProgressFill.Width) || Math.Abs(SeekProgressFill.Width - progW) > 0.25)
+                SeekProgressFill.Width = progW;
+            if (Math.Abs(SeekThumb.Margin.Left - thumbLeft) > 0.25)
+                SeekThumb.Margin = new Thickness(thumbLeft, 0, 0, 0);
         }
 
         var volWidth = VolumeTrackHost.Bounds.Width;
         if (volWidth > 0)
         {
             var volFrac = ViewModel.IsMuted ? 0.0 : Math.Clamp(ViewModel.Volume / 150.0, 0, 1);
-            VolumeFill.Width = volWidth * volFrac;
-            var vThumbLeft = Math.Clamp(volWidth * volFrac - 6, 0, Math.Max(0, volWidth - 12));
-            VolumeThumb.Margin = new Thickness(vThumbLeft, 0, 0, 0);
+            var volFillW = volWidth * volFrac;
+            var vThumbLeft = Math.Clamp(volFillW - 6, 0, Math.Max(0, volWidth - 12));
+            if (double.IsNaN(VolumeFill.Width) || Math.Abs(VolumeFill.Width - volFillW) > 0.25)
+                VolumeFill.Width = volFillW;
+            if (Math.Abs(VolumeThumb.Margin.Left - vThumbLeft) > 0.25)
+                VolumeThumb.Margin = new Thickness(vThumbLeft, 0, 0, 0);
         }
     }
 
@@ -146,9 +161,23 @@ public partial class PlayerWindow : Window
         VideoView.SetBrightness(ViewModel.Brightness);
     }
 
-    public void ShowConnecting(string title, Func<Task> onStopRequested)
+    public void ShowConnecting(
+        string title,
+        Func<Task> onStopRequested,
+        StreamPlaybackContext? playbackContext = null)
     {
-        ViewModel.ConfigureCallbacks(onStopRequested);
+        _activeStreamUri = null;
+        _tracksInitialized = false;
+        _lastTrackCount = 0;
+        _eofAnnounced = false;
+        _pendingResumeSeconds = playbackContext?.ResumeAtSeconds >= 3.0 ? playbackContext.ResumeAtSeconds : 0;
+        _resumeGuardUntilTicks = 0;
+        _resumeSeekDispatched = false;
+        _lastProgressEmitTicks = 0;
+
+        ViewModel.ConfigureCallbacks(
+            onStopRequested,
+            playbackContext: playbackContext);
         ViewModel.ShowConnecting(title);
         StopPlaybackOnly();
     }
@@ -157,15 +186,28 @@ public partial class PlayerWindow : Window
         ActiveStreamHandle handle,
         Func<Task> onStopRequested,
         Func<int, Task> onSelectEpisode,
-        Func<Task<bool>> onSaveToDownloads)
+        Func<Task<bool>> onSaveToDownloads,
+        StreamPlaybackContext? playbackContext = null,
+        Action<double, double>? onPlaybackProgress = null)
     {
-        ViewModel.ConfigureCallbacks(onStopRequested, onSelectEpisode, onSaveToDownloads);
+        ViewModel.ConfigureCallbacks(
+            onStopRequested,
+            onSelectEpisode,
+            onSaveToDownloads,
+            playbackContext,
+            onPlaybackProgress);
         ViewModel.LoadStreamMetadata(handle.Title, handle.IsTemporaryStream, handle.CurrentFile, handle.Playlist);
         _activeStreamUri = handle.StreamUri;
         _pendingCompanionSubtitles = handle.SubtitleUris;
         _tracksInitialized = false;
         _lastTrackCount = 0;
         _eofAnnounced = false;
+        _lastProgressEmitTicks = 0;
+        _resumeSeekDispatched = false;
+
+        var resumeSec = playbackContext?.ResumeAtSeconds ?? 0;
+        _pendingResumeSeconds = resumeSec >= 3.0 ? resumeSec : 0;
+        _resumeGuardUntilTicks = _pendingResumeSeconds > 0 ? Environment.TickCount64 + 12_000 : 0;
 
         try
         {
@@ -173,8 +215,10 @@ public partial class PlayerWindow : Window
             ViewModel.IsPlaying = true;
             ViewModel.IsBuffering = true;
             ViewModel.IsMidPlaybackBuffering = false;
-            ViewModel.BufferingLabel = "Opening video stream…";
-            VideoView.LoadMedia(handle.StreamUri);
+            ViewModel.BufferingLabel = _pendingResumeSeconds > 0
+                ? $"Opening stream (resuming at {WatchHistoryEntry.FormatDurationSeconds(_pendingResumeSeconds)})…"
+                : "Opening video stream…";
+            VideoView.LoadMedia(handle.StreamUri, _pendingResumeSeconds);
             _uiTimer.Start();
             WakeHud();
         }
@@ -371,12 +415,38 @@ public partial class PlayerWindow : Window
                 _pendingCompanionSubtitles = Array.Empty<string>();
             }
             RefreshTracks(applyPreferredLanguages: true);
+
+            if (_pendingResumeSeconds >= 3.0 &&
+                snap.DurationSec > 1 &&
+                _pendingResumeSeconds < snap.DurationSec - 2 &&
+                snap.PositionSec < Math.Max(0, _pendingResumeSeconds - 6) &&
+                !_resumeSeekDispatched)
+            {
+                _resumeSeekDispatched = true;
+                VideoView.SeekAbsoluteSeconds(_pendingResumeSeconds);
+                ShowOsdTimed($"Resuming at {WatchHistoryEntry.FormatDurationSeconds(_pendingResumeSeconds)}");
+            }
+
             WakeHud();
         }
         else if (_tracksInitialized && snap.TrackCount > 0 && snap.TrackCount != _lastTrackCount)
         {
             _lastTrackCount = snap.TrackCount;
             RefreshTracks(applyPreferredLanguages: false);
+        }
+
+        if (_pendingResumeSeconds >= 3.0)
+        {
+            if (snap.DurationSec > 1 && Math.Abs(snap.PositionSec - _pendingResumeSeconds) <= 8)
+            {
+                _pendingResumeSeconds = 0;
+                _resumeGuardUntilTicks = 0;
+            }
+            else if (_tracksInitialized && Environment.TickCount64 >= _resumeGuardUntilTicks)
+            {
+                _pendingResumeSeconds = 0;
+                _resumeGuardUntilTicks = 0;
+            }
         }
 
         if (endFile && !_tracksInitialized && snap.DurationSec <= 0)
@@ -392,13 +462,14 @@ public partial class PlayerWindow : Window
             return;
         }
 
+        var nowTicks = Environment.TickCount64;
         var isStalled = _tracksInitialized && !snap.IsEofReached &&
                         (snap.IsPausedForCache || snap.IsSeeking || (snap.IsCoreIdle && !snap.IsPaused));
         ViewModel.UpdateMidPlaybackBuffering(
             isStalled,
             snap.IsPausedForCache,
             snap.CacheBufferingPercent,
-            Environment.TickCount64);
+            nowTicks);
 
         if (!_isDraggingSeek && snap.DurationSec > 0)
         {
@@ -412,6 +483,12 @@ public partial class PlayerWindow : Window
             var verifiedFrac = Math.Max(ranges.VerifiedEnd, mpvCacheFrac);
             ViewModel.BufferedFraction = verifiedFrac;
             ViewModel.BufferedProgressFraction = Math.Max(ranges.InProgressEnd, verifiedFrac);
+
+            if (_tracksInitialized && _pendingResumeSeconds <= 0 && nowTicks - _lastProgressEmitTicks >= 5_000)
+            {
+                _lastProgressEmitTicks = nowTicks;
+                ViewModel.ReportPlaybackProgress(snap.PositionSec, snap.DurationSec);
+            }
         }
 
         if ((endFile || snap.IsEofReached) && !_eofAnnounced && snap.DurationSec > 0)
@@ -420,6 +497,11 @@ public partial class PlayerWindow : Window
             ViewModel.IsPlaying = false;
             ViewModel.IsHudVisible = true;
             _hudHideTimer.Stop();
+            if (_tracksInitialized && _pendingResumeSeconds <= 0)
+            {
+                _lastProgressEmitTicks = nowTicks;
+                ViewModel.ReportPlaybackProgress(snap.DurationSec, snap.DurationSec);
+            }
             ShowOsdTimed("Playback finished");
         }
         else if (!snap.IsEofReached)
@@ -432,6 +514,11 @@ public partial class PlayerWindow : Window
                 {
                     ViewModel.IsHudVisible = true;
                     _hudHideTimer.Stop();
+                    if (_tracksInitialized && snap.DurationSec > 1 && _pendingResumeSeconds <= 0)
+                    {
+                        _lastProgressEmitTicks = nowTicks;
+                        ViewModel.ReportPlaybackProgress(snap.PositionSec, snap.DurationSec);
+                    }
                 }
             }
         }
@@ -634,8 +721,21 @@ public partial class PlayerWindow : Window
         catch { }
     }
 
+    private void EmitCurrentProgressSnapshot()
+    {
+        if (_tracksInitialized && ViewModel.DurationMs > 1000 && _pendingResumeSeconds <= 0)
+        {
+            ViewModel.ReportPlaybackProgress(ViewModel.PositionMs / 1000.0, ViewModel.DurationMs / 1000.0);
+        }
+        else if (_pendingResumeSeconds >= 3.0)
+        {
+            ViewModel.ReportPlaybackProgress(_pendingResumeSeconds, ViewModel.DurationMs > 1000 ? ViewModel.DurationMs / 1000.0 : 0);
+        }
+    }
+
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
+        EmitCurrentProgressSnapshot();
         _uiTimer.Stop();
         _osdTimer.Stop();
         _hudHideTimer.Stop();

@@ -158,12 +158,15 @@ public sealed class DesktopPlatformHost : IAppPlatformHost
         return pw;
     }
 
-    public void ShowPlayerConnecting(string title, Func<Task> onStopRequested)
+    public void ShowPlayerConnecting(
+        string title,
+        Func<Task> onStopRequested,
+        StreamPlaybackContext? playbackContext = null)
     {
         Dispatcher.UIThread.Post(() =>
         {
             var pw = EnsurePlayerWindow();
-            pw.ShowConnecting(title, onStopRequested);
+            pw.ShowConnecting(title, onStopRequested, playbackContext);
             if (!pw.IsVisible) pw.Show();
             pw.Activate();
             PlayerStateChanged?.Invoke(true, title);
@@ -192,12 +195,20 @@ public sealed class DesktopPlatformHost : IAppPlatformHost
         ActiveStreamHandle handle,
         Func<Task> onStopRequested,
         Func<int, Task> onSelectEpisode,
-        Func<Task<bool>> onSaveToDownloads)
+        Func<Task<bool>> onSaveToDownloads,
+        StreamPlaybackContext? playbackContext = null,
+        Action<double, double>? onPlaybackProgress = null)
     {
         Dispatcher.UIThread.Post(() =>
         {
             var pw = EnsurePlayerWindow();
-            pw.PlayStream(handle, onStopRequested, onSelectEpisode, onSaveToDownloads);
+            pw.PlayStream(
+                handle,
+                onStopRequested,
+                onSelectEpisode,
+                onSaveToDownloads,
+                playbackContext,
+                onPlaybackProgress);
             if (!pw.IsVisible) pw.Show();
             pw.Activate();
             PlayerStateChanged?.Invoke(true, handle.Title);
