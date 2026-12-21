@@ -1,9 +1,9 @@
 cask "mytorrent" do
   arch arm: "osx-arm64", intel: "osx-x64"
 
-  version "4.2.0"
-  sha256 arm:   "ade65a18c28af6e918a65157df8b506d7263da554f396d4975516f813b10c605",
-         intel: "56e547a4774bd0fefe9efc655708814e47f28e84524488d5ff4761514cafd332"
+  version "4.3.0"
+  sha256 arm:   "9d07ebe49546690c7e4c9b71a8a91a91e24f6da7b4751775c50500c2c66f7f19",
+         intel: "55f771a4f960c548e8e5110d55052cfee565f5660f257eac03c93bbc30a16f11"
 
   url "https://github.com/Hurley2017/Magnet2Torrent/releases/download/v#{version}/MyTorrent-#{version}-#{arch}.dmg",
       verified: "github.com/Hurley2017/Magnet2Torrent/"

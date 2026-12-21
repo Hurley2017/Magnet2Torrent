@@ -1,12 +1,12 @@
 {
-  "version": "4.2.0",
+  "version": "4.3.0",
   "description": "Cross-platform BitTorrent search engine, zero-copy GPU libmpv streamer, and MonoTorrent download manager.",
   "homepage": "https://magnet2torrent-iota.vercel.app/",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/Hurley2017/Magnet2Torrent/releases/download/v4.2.0/MyTorrent-Setup-4.2.0-win-x64.exe",
-      "hash": "daea73c8cde71492052ddb6297868724ae40041bf1ae20796ad62d67c7292914",
+      "url": "https://github.com/Hurley2017/Magnet2Torrent/releases/download/v4.3.0/MyTorrent-Setup-4.3.0-win-x64.exe",
+      "hash": "e217a31727f88453bcb19f3e1257d0b2a7fc5d24bdb252c6a4c8728b765d67ad",
       "innosetup": true,
       "bin": [
         [
