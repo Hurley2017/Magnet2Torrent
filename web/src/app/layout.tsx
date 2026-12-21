@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'MyTorrent v4.2.0 — Cross-Platform BitTorrent Search, IMDb Library & GPU Streamer',
+  title: 'MyTorrent v4.3.0 — Dark Cinema BitTorrent Search, IMDb Library & GPU Streamer',
   description:
-    'Search 11 public BitTorrent indexes concurrently, browse an IMDb-backed Library with Featured Spotlight, Continue Watching, Watchlist & procedural fallback covers, pick highest-seeder streams or downloads, and enjoy smooth GPU libmpv playback on Windows, macOS, and Linux.',
+    'Search 11 public BitTorrent indexes concurrently and enjoy the revamped dark cinema desktop app featuring an IMDb-backed Library with hover-lift cards & title marquee, Continue Watching, Watchlist, highest-seeder Stream/Download picker, and a polished glass-capsule libmpv player on Windows, macOS, and Linux.',
   openGraph: {
-    title: 'MyTorrent v4.2.0 — Cross-Platform BitTorrent Search, Library & GPU Streamer',
+    title: 'MyTorrent v4.3.0 — Dark Cinema BitTorrent Search, Library & GPU Streamer',
     description:
-      'Open-source 11-source BitTorrent search portal & native Windows/macOS/Linux desktop app with IMDb Library, Continue Watching, highest-seeder Stream/Download picker, and smooth libmpv streaming.',
+      'Open-source 11-source BitTorrent search portal & revamped dark cinema Windows/macOS/Linux desktop app with IMDb Library, procedural covers, seeder-first picker, and smooth libmpv streaming.',
     type: 'website',
   },
 };

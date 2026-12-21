@@ -1,6 +1,6 @@
 name: mytorrent
 base: core24
-version: "4.2.0"
+version: "4.3.0"
 summary: Cross-platform BitTorrent search, GPU streamer, and download client
 description: |
   MyTorrent is a fast cross-platform BitTorrent search client, zero-copy GPU

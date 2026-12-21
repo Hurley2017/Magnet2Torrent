@@ -7,10 +7,10 @@
 A fast, lightweight **cross-platform desktop BitTorrent search, zero-copy GPU video streamer, and download client** (`desktop/`) for **macOS, Windows, and Linux**, paired with a Next.js **Web search portal** (`web/`) powered by a shared, OTA-updatable `providers.json` catalog.
 
 > [!TIP]
-> ### ✨ What's New in v4.2.0
-> - **IMDb-Powered Library & Featured Spotlight**: New **Library** tab backed by Cinemeta/TVMaze metadata with a hero Featured Spotlight banner, **Movies / Series** toggle, vertical dynamic-loading poster grid, and procedurally generated fallback covers when artwork is unavailable.
-> - **Continue Watching, Watchlist & Highest-Seeder Picker**: Resume playback with saved timestamps and progress bars, track series episode progression, and click any title to pick from eligible torrents sorted by highest seeder count across every quality, resolution, and size — with both **Stream** and **Download** actions.
-> - **Smoother `libmpv` Playback**: Fixed frame-skipping and lag with `hwdec=auto-copy` on Windows/Linux (`auto-safe` on macOS), `cache-pause-initial=yes`, removed `LayoutUpdated` seekbar thrashing, and expanded streaming lookahead (`FastAheadPieces=8`, `WarmAheadPieces=24`).
+> ### ✨ What's New in v4.3.0
+> - **Dark Cinema UI Revamp** *(by [@imsudip](https://github.com/imsudip), PR [#3](https://github.com/Hurley2017/Magnet2Torrent/pull/3))*: Unified dark-only cinema design system across the shell, Library, Search, Downloads, Settings, and Player HUD with centralized tokens, dark tooltips, and crisp `4px` progress bars.
+> - **Layered Poster Frames, Hover Lift & Title Marquee**: Fixed rounded-corner border and `BoxShadow` clipping across poster, spotlight, modal, and toast frames; added smooth hover lift with ambient crimson glow and hover-triggered `MarqueeTextBlock` scrolling on 2:3 Library & Continue Watching cards.
+> - **Polished Player HUD**: Added `180ms` HUD fade transitions, uniform `34px` glass pill/capsule control grouping (transport, `Prev | Next`, volume, speed, audio/subtitle tracks + `+ Sub`), click-to-toggle remaining time (`-MM:SS` / total duration), and themed overlay modals — preserving `hwdec` smoothness and zero `LayoutUpdated` thrashing.
 
 ---
 
@@ -51,10 +51,10 @@ Built with **.NET 10**, **Avalonia 12 + ShadUI**, **MonoTorrent**, and GPU-compo
 ### Download & Install
 
 Download the installer or package for your OS from [GitHub Releases](https://github.com/Hurley2017/Magnet2Torrent/releases) (or use the versionless `releases/latest/download/` links on the web portal):
-- **macOS (Apple Silicon)**: `MyTorrent-4.2.0-osx-arm64.dmg` (`MyTorrent-osx-arm64.dmg`)
-- **macOS (Intel)**: `MyTorrent-4.2.0-osx-x64.dmg` (`MyTorrent-osx-x64.dmg`)
-- **Windows (x64)**: `MyTorrent-Setup-4.2.0-win-x64.exe` (`MyTorrent-Setup-win-x64.exe`)
-- **Linux (x64)**: `MyTorrent-4.2.0-linux-x64.AppImage`, `MyTorrent-4.2.0-linux-x64.deb`, `MyTorrent-4.2.0-linux-x64.snap`, or `MyTorrent-4.2.0-linux-x64.tar.gz`
+- **macOS (Apple Silicon)**: `MyTorrent-4.3.0-osx-arm64.dmg` (`MyTorrent-osx-arm64.dmg`)
+- **macOS (Intel)**: `MyTorrent-4.3.0-osx-x64.dmg` (`MyTorrent-osx-x64.dmg`)
+- **Windows (x64)**: `MyTorrent-Setup-4.3.0-win-x64.exe` (`MyTorrent-Setup-win-x64.exe`)
+- **Linux (x64)**: `MyTorrent-4.3.0-linux-x64.AppImage`, `MyTorrent-4.3.0-linux-x64.deb`, `MyTorrent-4.3.0-linux-x64.snap`, or `MyTorrent-4.3.0-linux-x64.tar.gz`
 
 **Install by Environment:**
 - **Windows — PowerShell (`irm | iex`):**
@@ -134,7 +134,7 @@ npm run dev
 
 ## 🤝 Contributors
 
-Special thanks to **[Sudip Ghosh (@imsudip)](https://github.com/imsudip)** for engineering the `v4.0.0` cross-platform Avalonia 12 migration, zero-copy `libmpv` GPU player, declarative `providers.json` OTA system, Downloads inspector, and CI/security hardening.
+Special thanks to **[Sudip Ghosh (@imsudip)](https://github.com/imsudip)** for engineering the `v4.0.0` cross-platform Avalonia 12 migration, zero-copy `libmpv` GPU player, declarative `providers.json` OTA system, Downloads inspector, CI/security hardening, and the `v4.3.0` dark cinema UI revamp (PR [#3](https://github.com/Hurley2017/Magnet2Torrent/pull/3)).
 
 ---
 

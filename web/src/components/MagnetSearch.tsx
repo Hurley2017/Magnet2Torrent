@@ -993,7 +993,7 @@ export function MagnetSearch() {
               onClick={() => platformsDialogRef.current?.showModal()}
               className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs font-semibold tracking-wide text-zinc-100 uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:border-zinc-500 hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-red-500"
             >
-              v4.2.0 · All OS
+              v4.3.0 · All OS
             </button>
             <a
               href="https://github.com/Hurley2017/Magnet2Torrent"
@@ -1103,35 +1103,36 @@ export function MagnetSearch() {
           </div>
         )}
 
-        {/* Pre-Search Home: Project Description + v4.2.0 Overview + Starters + Index Roster */}
+        {/* Pre-Search Home: Project Description + v4.3.0 Overview + Starters + Index Roster */}
         {!loading && !searchData && (
           <div className="space-y-8">
             <section
-              aria-label="About MyTorrent and v4.2.0 overview"
+              aria-label="About MyTorrent and v4.3.0 overview"
               className="border border-zinc-800 bg-[#0e0e13] p-5"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="bg-red-700 px-2 py-0.5 font-mono text-[10px] font-bold tracking-widest text-white uppercase">
-                      Release v4.2.0
+                      Release v4.3.0
                     </span>
                     <span className="border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-zinc-300 uppercase">
-                      Web Portal + Desktop Library &amp; P2P Client
+                      Dark Cinema UI + Web Portal &amp; P2P Client
                     </span>
                   </div>
                   <h2 className="text-base font-bold tracking-tight text-white sm:text-lg">
-                    Search 11 Public Indexes — Browse an IMDb Library &amp; Stream Natively on Any OS
+                    Search 11 Public Indexes — Revamped Dark Cinema Library &amp; GPU Player on Any OS
                   </h2>
                   <p className="max-w-3xl text-xs leading-relaxed text-zinc-300 sm:text-sm">
                     <strong className="font-semibold text-white">MyTorrent Web</strong> aggregates real-time search results
                     across {PROVIDERS.length} public BitTorrent sources directly from Next.js serverless routes, pairs matches
                     with Cinemeta &amp; TVMaze dossiers, and resolves verified{' '}
                     <code className="font-mono text-red-300">magnet:?</code> URIs with SSRF allowlist protection — storing zero
-                    media on servers. Pair it with <strong className="font-semibold text-white">MyTorrent Desktop v4.2.0</strong>{' '}
-                    for the new <strong className="font-semibold text-white">IMDb Library</strong>, Featured Spotlight,
-                    Continue Watching &amp; Watchlist, highest-seeder Stream/Download picker, procedural covers, and smooth{' '}
-                    <code className="font-mono text-zinc-200">libmpv</code> GPU playback powered by{' '}
+                    media on servers. Pair it with <strong className="font-semibold text-white">MyTorrent Desktop v4.3.0</strong>{' '}
+                    for the new <strong className="font-semibold text-white">Dark Cinema UI</strong> revamp (by{' '}
+                    <code className="font-mono text-zinc-200">@imsudip</code>): layered hover-lift poster cards with title
+                    marquee, IMDb Library &amp; Continue Watching, seeder-first Stream/Download picker, and a sleek glass-capsule{' '}
+                    <code className="font-mono text-zinc-200">libmpv</code> GPU player powered by{' '}
                     <code className="font-mono text-zinc-200">.NET 10</code>,{' '}
                     <code className="font-mono text-zinc-200">Avalonia 12</code>, and{' '}
                     <code className="font-mono text-zinc-200">MonoTorrent</code>.
@@ -1150,26 +1151,26 @@ export function MagnetSearch() {
               <div className="mt-4 grid gap-2.5 border-t border-zinc-800/80 pt-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
                 <div className="border border-zinc-800 bg-[#121218] p-3">
                   <div className="font-mono text-[10px] font-bold tracking-wider text-red-400 uppercase">
-                    01 // IMDb Library
+                    01 // Dark Cinema UI
                   </div>
                   <p className="mt-1 text-zinc-300">
-                    Featured Spotlight banner, Movies/Series toggle, vertical dynamic scrolling, Continue Watching, Watchlist &amp; procedural fallback covers.
+                    Unified dark-only theme, layered rounded shadow frames, crimson hover-lift cards &amp; smooth marquee titles across every view.
                   </p>
                 </div>
                 <div className="border border-zinc-800 bg-[#121218] p-3">
                   <div className="font-mono text-[10px] font-bold tracking-wider text-red-400 uppercase">
-                    02 // Seeder-First Picker
+                    02 // IMDb Library &amp; Picker
                   </div>
                   <p className="mt-1 text-zinc-300">
-                    Click any title to browse eligible torrents ranked by highest seeders across every quality, resolution &amp; size with Stream + Download.
+                    Featured Spotlight, Movies/Series toggle, Continue Watching, Watchlist, procedural covers &amp; seeder-first Stream + Download.
                   </p>
                 </div>
                 <div className="border border-zinc-800 bg-[#121218] p-3">
                   <div className="font-mono text-[10px] font-bold tracking-wider text-red-400 uppercase">
-                    03 // Smooth libmpv Player
+                    03 // Glass-Capsule Player
                   </div>
                   <p className="mt-1 text-zinc-300">
-                    Zero-copy GPU playback with <code className="font-mono text-zinc-200">auto-copy</code> tuning, expanded piece lookahead, episode playlist drawer &amp; live Save to Downloads.
+                    Smooth <code className="font-mono text-zinc-200">180ms</code> HUD fade, uniform <code className="font-mono text-zinc-200">34px</code> pill controls, remaining-time toggle, <code className="font-mono text-zinc-200">4px</code> bars &amp; Live Save.
                   </p>
                 </div>
                 <div className="border border-zinc-800 bg-[#121218] p-3">
@@ -1580,7 +1581,7 @@ export function MagnetSearch() {
         <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-5 py-3.5">
           <div>
             <span className="font-mono text-[10px] font-bold tracking-widest text-red-400 uppercase">
-              Desktop v4.2.0
+              Desktop v4.3.0
             </span>
             <h1 id="platforms-dialog-title" className="text-lg font-bold text-white">
               MyTorrent Cross-Platform App
@@ -1600,24 +1601,25 @@ export function MagnetSearch() {
         <div className="space-y-4 p-5 text-xs text-zinc-300">
           <p className="leading-relaxed">
             Native <strong className="text-white">Windows, macOS &amp; Linux</strong> desktop app
-            featuring the new IMDb-backed <strong className="text-white">Library</strong> with Featured Spotlight,
-            Continue Watching &amp; Watchlist, highest-seeder Stream/Download picker, progressive 11-source search,
-            smoother GPU <strong className="text-white">libmpv</strong> streaming, Downloads inspector, and
-            user-confirmed OTA <code>providers.json</code> updates.
+            featuring the revamped <strong className="text-white">dark cinema UI</strong> (layered hover-lift
+            cards with crimson glow &amp; title marquee), IMDb-backed <strong className="text-white">Library</strong>{' '}
+            &amp; Continue Watching, seeder-first Stream/Download picker, progressive 11-source search,
+            and a glass-capsule GPU <strong className="text-white">libmpv</strong> player with OTA{' '}
+            <code>providers.json</code> updates.
           </p>
 
           <div className="grid gap-2 border border-zinc-800 bg-zinc-950 p-3 text-[11px] text-zinc-300 sm:grid-cols-2">
             <div>
               <span className="font-mono font-bold text-red-400">01 // </span>
-              <strong className="text-white">IMDb Library &amp; Spotlight:</strong> Movies/Series toggle, vertical scroll, Watchlist &amp; procedural covers
+              <strong className="text-white">Dark Cinema UI:</strong> Layered shadow frames, hover-lift cards &amp; marquee titles
             </div>
             <div>
               <span className="font-mono font-bold text-red-400">02 // </span>
-              <strong className="text-white">Smooth libmpv Player:</strong> Auto-copy hwdec, larger lookahead buffer, two-stage seek &amp; episode resume
+              <strong className="text-white">Glass-Capsule Player:</strong> 180ms HUD fade, 34px pills, remaining-time toggle &amp; 4px bars
             </div>
             <div>
               <span className="font-mono font-bold text-red-400">03 // </span>
-              <strong className="text-white">Seeder-First Picker:</strong> Every quality &amp; size sorted by seeders with Stream &amp; Download buttons
+              <strong className="text-white">IMDb Library &amp; Picker:</strong> Spotlight, Watchlist, procedural covers &amp; seeder-first sort
             </div>
             <div>
               <span className="font-mono font-bold text-red-400">04 // </span>

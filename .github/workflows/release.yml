@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 4.2.0)'
+        description: 'Release version (e.g. 4.3.0)'
         required: false
-        default: '4.2.0'
+        default: '4.3.0'
 
 permissions:
   contents: write
@@ -54,7 +54,7 @@ jobs:
         run: |
           $v = "${{ github.ref_name }}".TrimStart('v')
           if (-not $v -or $v -eq "main") { $v = "${{ github.event.inputs.version }}" }
-          if (-not $v) { $v = "4.2.0" }
+          if (-not $v) { $v = "4.3.0" }
           echo "version=$v" >> $env:GITHUB_OUTPUT
       - name: Fetch Windows libmpv-2.dll
         shell: pwsh
@@ -86,7 +86,7 @@ jobs:
         run: |
           V="${GITHUB_REF_NAME#v}"
           if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
-          if [ -z "$V" ]; then V="4.2.0"; fi
+          if [ -z "$V" ]; then V="4.3.0"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
       - name: Fetch native libmpv runtime (macOS host) & run xUnit tests
         run: |
@@ -145,7 +145,7 @@ jobs:
         run: |
           V="${GITHUB_REF_NAME#v}"
           if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
-          if [ -z "$V" ]; then V="4.2.0"; fi
+          if [ -z "$V" ]; then V="4.3.0"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
       - name: Stage bundled libmpv.so.2 + dependencies (linux-x64)
         run: |
@@ -236,7 +236,7 @@ jobs:
         run: |
           V="${GITHUB_REF_NAME#v}"
           if [ -z "$V" ] || [ "$V" = "main" ]; then V="${{ github.event.inputs.version }}"; fi
-          if [ -z "$V" ]; then V="4.2.0"; fi
+          if [ -z "$V" ]; then V="4.3.0"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
