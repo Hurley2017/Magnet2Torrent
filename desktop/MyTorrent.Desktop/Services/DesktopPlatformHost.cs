@@ -112,15 +112,11 @@ public sealed class DesktopPlatformHost : IAppPlatformHost
 
     public void ApplyThemeMode(string themeMode)
     {
+        // MyTorrent is dark-only; the stored preference is kept for compatibility but always resolves to Dark.
         Dispatcher.UIThread.Post(() =>
         {
             if (Application.Current == null) return;
-            Application.Current.RequestedThemeVariant = themeMode switch
-            {
-                "Light" => ThemeVariant.Light,
-                "Dark" => ThemeVariant.Dark,
-                _ => ThemeVariant.Default
-            };
+            Application.Current.RequestedThemeVariant = ThemeVariant.Dark;
         });
     }
 

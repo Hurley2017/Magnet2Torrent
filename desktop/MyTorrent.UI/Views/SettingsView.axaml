@@ -6,14 +6,13 @@
              x:DataType="vm:SettingsViewModel">
 
   <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <Grid Margin="24,14,24,32">
+    <Grid Margin="28,8,28,32">
       <StackPanel MaxWidth="820" HorizontalAlignment="Stretch" Spacing="16">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="3">
-            <TextBlock Text="Settings" FontSize="22" FontWeight="Bold"
-                       Foreground="{DynamicResource TextPrimaryBrush}" />
-            <TextBlock Text="Configure downloads, BitTorrent limits, playback, appearance, and OTA provider updates."
-                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="Settings" Classes="page-title" />
+            <TextBlock Text="Configure downloads, BitTorrent limits, playback, desktop behavior, and OTA provider updates."
+                       Classes="page-subtitle" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Border Classes="status-badge state-paused" IsVisible="{Binding HasUnsavedChanges}" VerticalAlignment="Center">
@@ -27,7 +26,7 @@
             <Button Classes="accent-btn" Height="36" Padding="16,0"
                     Command="{Binding SaveSettingsCommand}">
               <StackPanel Orientation="Horizontal" Spacing="7">
-                <controls:LucideIcon Kind="save" Size="15" Foreground="#FFFFFF" />
+                <controls:LucideIcon Kind="save" Size="15" Foreground="{DynamicResource OnAccentBrush}" />
                 <TextBlock Text="Save Changes" FontSize="13" />
               </StackPanel>
             </Button>
@@ -35,10 +34,9 @@
         </Grid>
 
         <!-- Storage & Downloads -->
-        <Border Classes="card-surface" Padding="20">
+        <Border Classes="section-surface" Padding="20">
           <StackPanel Spacing="14">
-            <TextBlock Text="Downloads &amp; Transfer Limits" FontSize="14" FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Downloads &amp; Transfer Limits" Classes="t-subtitle" />
 
             <StackPanel Spacing="6">
               <TextBlock Text="Download Folder" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -75,17 +73,11 @@
         </Border>
 
         <!-- Appearance & Behavior -->
-        <Border Classes="card-surface" Padding="20">
+        <Border Classes="section-surface" Padding="20">
           <StackPanel Spacing="14">
-            <TextBlock Text="Appearance &amp; Desktop Behavior" FontSize="14" FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Desktop Behavior" Classes="t-subtitle" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
               <StackPanel Grid.Column="0" Spacing="6">
-                <TextBlock Text="Theme Mode" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                <ComboBox ItemsSource="{Binding ThemeModes}" SelectedItem="{Binding ThemeMode, Mode=TwoWay}"
-                          Height="36" HorizontalAlignment="Stretch" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Spacing="6">
                 <TextBlock Text="Close Main Window Behavior" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                 <ComboBox ItemsSource="{Binding CloseBehaviors}" SelectedItem="{Binding CloseToTrayBehavior, Mode=TwoWay}"
                           Height="36" HorizontalAlignment="Stretch" />
@@ -95,10 +87,9 @@
         </Border>
 
         <!-- Video Player Preferences -->
-        <Border Classes="card-surface" Padding="20">
+        <Border Classes="section-surface" Padding="20">
           <StackPanel Spacing="14">
-            <TextBlock Text="Built-In Video Player" FontSize="14" FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Built-In Video Player" Classes="t-subtitle" />
             <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="16">
               <StackPanel Grid.Column="0" Spacing="6">
                 <TextBlock Text="Preferred Audio Language" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -122,12 +113,11 @@
         </Border>
 
         <!-- Shared Provider Config OTA Updates -->
-        <Border Classes="card-surface" Padding="20">
+        <Border Classes="section-surface" Padding="20">
           <StackPanel Spacing="14">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="3">
-                <TextBlock Text="Provider Config Updates (OTA)" FontSize="14" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="Provider Config Updates (OTA)" Classes="t-subtitle" />
                 <TextBlock Text="Declarative providers.json updates let MyTorrent fix broken torrent mirrors without reinstalling the app."
                            FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
               </StackPanel>
@@ -175,11 +165,10 @@
         </Border>
 
         <!-- Legal & Consent -->
-        <Border Classes="card-surface" Padding="20">
+        <Border Classes="section-surface" Padding="20">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="4" Margin="0,0,16,0">
-              <TextBlock Text="Legal Disclaimer &amp; Consent" FontSize="14" FontWeight="SemiBold"
-                         Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Text="Legal Disclaimer &amp; Consent" Classes="t-subtitle" />
               <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
                          Text="MyTorrent is an open-source P2P client and metadata search aggregator. You accepted the terms of responsible use." />
             </StackPanel>

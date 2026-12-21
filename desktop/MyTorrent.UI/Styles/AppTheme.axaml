@@ -1,6 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:chrome="clr-namespace:Avalonia.Controls.Chrome;assembly=Avalonia.Controls">
+        xmlns:chrome="clr-namespace:Avalonia.Controls.Chrome;assembly=Avalonia.Controls"
+        xmlns:controls="clr-namespace:MyTorrent.UI.Controls">
   <!-- Hide Avalonia's drawn title text overlay when TitleBarDecorations excludes Title -->
   <Style Selector="chrome|WindowDrawnDecorations:not(:has-title) /template/ Panel#PART_TitleTextPanel">
     <Setter Property="IsVisible" Value="False" />
@@ -15,87 +16,147 @@
       <FontFamily x:Key="AppSansFont">SF Pro Text, SF Pro Display, Segoe UI Variable, Segoe UI, Inter, Helvetica Neue, Arial, sans-serif</FontFamily>
       <FontFamily x:Key="AppMonoFont">SF Mono, Cascadia Mono, JetBrains Mono, Menlo, monospace</FontFamily>
 
-      <ResourceDictionary.ThemeDictionaries>
-        <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="AppBgBrush" Color="#0A0A0C" />
-          <SolidColorBrush x:Key="SidebarBgBrush" Color="#111114" />
-          <SolidColorBrush x:Key="NavIdleBgBrush" Color="#001B1B21" />
-          <SolidColorBrush x:Key="NavIdleBorderBrush" Color="#0026262F" />
-          <SolidColorBrush x:Key="SurfaceBrush" Color="#141418" />
-          <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#1B1B21" />
-          <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#25252E" />
-          <SolidColorBrush x:Key="SurfacePressedBrush" Color="#1F1F27" />
-          <SolidColorBrush x:Key="BorderSubtleBrush" Color="#26262F" />
-          <SolidColorBrush x:Key="BorderStrongBrush" Color="#3B3B48" />
-          <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FAFAFA" />
-          <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A1A1AA" />
-          <SolidColorBrush x:Key="TextMutedBrush" Color="#71717A" />
-          <SolidColorBrush x:Key="AccentBrush" Color="#E11D48" />
-          <SolidColorBrush x:Key="AccentHoverBrush" Color="#F43F5E" />
-          <SolidColorBrush x:Key="AccentPressedBrush" Color="#BE123C" />
-          <SolidColorBrush x:Key="AccentSoftBrush" Color="#2C0E18" />
-          <SolidColorBrush x:Key="PillSelectedHoverBrush" Color="#3D1221" />
-          <SolidColorBrush x:Key="AccentTextBrush" Color="#FDA4AF" />
-          <SolidColorBrush x:Key="BannerBgBrush" Color="#172554" />
-          <SolidColorBrush x:Key="BannerBorderBrush" Color="#1D4ED8" />
-          <SolidColorBrush x:Key="BannerTextBrush" Color="#DBEAFE" />
-          <SolidColorBrush x:Key="InfoSoftBrush" Color="#0F1E3D" />
-          <SolidColorBrush x:Key="InfoBorderBrush" Color="#1D4ED8" />
-          <SolidColorBrush x:Key="InfoTextBrush" Color="#93C5FD" />
-          <SolidColorBrush x:Key="SuccessSoftBrush" Color="#052E16" />
-          <SolidColorBrush x:Key="SuccessBorderBrush" Color="#15803D" />
-          <SolidColorBrush x:Key="SuccessTextBrush" Color="#4ADE80" />
-          <SolidColorBrush x:Key="WarningSoftBrush" Color="#2B1803" />
-          <SolidColorBrush x:Key="WarningBorderBrush" Color="#92400E" />
-          <SolidColorBrush x:Key="WarningTextBrush" Color="#FCD34D" />
-          <SolidColorBrush x:Key="DangerSoftBrush" Color="#2B0B12" />
-          <SolidColorBrush x:Key="DangerBorderBrush" Color="#991B1B" />
-          <SolidColorBrush x:Key="DangerTextBrush" Color="#FCA5A5" />
-        </ResourceDictionary>
+      <!-- Design tokens: corner radii (controls, cards, hero/modal surfaces, pills) -->
+      <CornerRadius x:Key="RadiusSm">6</CornerRadius>
+      <CornerRadius x:Key="RadiusMd">10</CornerRadius>
+      <CornerRadius x:Key="RadiusLg">16</CornerRadius>
+      <CornerRadius x:Key="RadiusPill">999</CornerRadius>
 
-        <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="AppBgBrush" Color="#FAFAFA" />
-          <SolidColorBrush x:Key="SidebarBgBrush" Color="#F4F4F5" />
-          <SolidColorBrush x:Key="NavIdleBgBrush" Color="#00F4F4F6" />
-          <SolidColorBrush x:Key="NavIdleBorderBrush" Color="#00E4E4E7" />
-          <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#F4F4F6" />
-          <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#E6E6EB" />
-          <SolidColorBrush x:Key="SurfacePressedBrush" Color="#DCDCE3" />
-          <SolidColorBrush x:Key="BorderSubtleBrush" Color="#E4E4E7" />
-          <SolidColorBrush x:Key="BorderStrongBrush" Color="#C8C8D0" />
-          <SolidColorBrush x:Key="TextPrimaryBrush" Color="#09090B" />
-          <SolidColorBrush x:Key="TextSecondaryBrush" Color="#52525B" />
-          <SolidColorBrush x:Key="TextMutedBrush" Color="#71717A" />
-          <SolidColorBrush x:Key="AccentBrush" Color="#E11D48" />
-          <SolidColorBrush x:Key="AccentHoverBrush" Color="#F43F5E" />
-          <SolidColorBrush x:Key="AccentPressedBrush" Color="#BE123C" />
-          <SolidColorBrush x:Key="AccentSoftBrush" Color="#FFE4E6" />
-          <SolidColorBrush x:Key="PillSelectedHoverBrush" Color="#FECDD3" />
-          <SolidColorBrush x:Key="AccentTextBrush" Color="#BE123C" />
-          <SolidColorBrush x:Key="BannerBgBrush" Color="#EFF6FF" />
-          <SolidColorBrush x:Key="BannerBorderBrush" Color="#93C5FD" />
-          <SolidColorBrush x:Key="BannerTextBrush" Color="#1E3A8A" />
-          <SolidColorBrush x:Key="InfoSoftBrush" Color="#EFF6FF" />
-          <SolidColorBrush x:Key="InfoBorderBrush" Color="#93C5FD" />
-          <SolidColorBrush x:Key="InfoTextBrush" Color="#1D4ED8" />
-          <SolidColorBrush x:Key="SuccessSoftBrush" Color="#DCFCE7" />
-          <SolidColorBrush x:Key="SuccessBorderBrush" Color="#86EFAC" />
-          <SolidColorBrush x:Key="SuccessTextBrush" Color="#166534" />
-          <SolidColorBrush x:Key="WarningSoftBrush" Color="#FEF3C7" />
-          <SolidColorBrush x:Key="WarningBorderBrush" Color="#FCD34D" />
-          <SolidColorBrush x:Key="WarningTextBrush" Color="#92400E" />
-          <SolidColorBrush x:Key="DangerSoftBrush" Color="#FEE2E2" />
-          <SolidColorBrush x:Key="DangerBorderBrush" Color="#FCA5A5" />
-          <SolidColorBrush x:Key="DangerTextBrush" Color="#DC2626" />
-        </ResourceDictionary>
-      </ResourceDictionary.ThemeDictionaries>
+      <!-- Design tokens: type scale (11 / 12 / 13 / 15 / 20 / 28) -->
+      <x:Double x:Key="FontSizeCaption">11</x:Double>
+      <x:Double x:Key="FontSizeSmall">12</x:Double>
+      <x:Double x:Key="FontSizeBody">13</x:Double>
+      <x:Double x:Key="FontSizeSubtitle">15</x:Double>
+      <x:Double x:Key="FontSizeTitle">20</x:Double>
+      <x:Double x:Key="FontSizeDisplay">28</x:Double>
+
+      <!-- Design tokens: spacing scale (4-point) -->
+      <x:Double x:Key="Space1">4</x:Double>
+      <x:Double x:Key="Space2">8</x:Double>
+      <x:Double x:Key="Space3">12</x:Double>
+      <x:Double x:Key="Space4">16</x:Double>
+      <x:Double x:Key="Space6">24</x:Double>
+      <x:Double x:Key="Space8">32</x:Double>
+      <Thickness x:Key="PagePadding">28,22,28,0</Thickness>
+
+      <!-- Media overlays (used on artwork, independent of theme) -->
+      <LinearGradientBrush x:Key="HeroScrimHorizontalBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+        <GradientStop Color="#F50A0A0C" Offset="0.0" />
+        <GradientStop Color="#D90A0A0C" Offset="0.42" />
+        <GradientStop Color="#660A0A0C" Offset="0.78" />
+        <GradientStop Color="#260A0A0C" Offset="1.0" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="HeroScrimVerticalBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#000A0A0C" Offset="0.0" />
+        <GradientStop Color="#000A0A0C" Offset="0.55" />
+        <GradientStop Color="#800A0A0C" Offset="1.0" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="PosterVignetteBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#80000000" Offset="0.0" />
+        <GradientStop Color="#00000000" Offset="0.22" />
+        <GradientStop Color="#00000000" Offset="0.62" />
+        <GradientStop Color="#CC000000" Offset="1.0" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="DetailBackdropFadeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#80111116" Offset="0.0" />
+        <GradientStop Color="#F2111116" Offset="0.38" />
+        <GradientStop Color="#FF111116" Offset="0.6" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="MediaGlassBrush" Color="#99101014" />
+      <SolidColorBrush x:Key="MediaGlassBorderBrush" Color="#33FFFFFF" />
+
+      <!-- Color tokens (MyTorrent is dark-only) -->
+      <SolidColorBrush x:Key="AppBgBrush" Color="#0A0A0C" />
+      <SolidColorBrush x:Key="SidebarBgBrush" Color="#111114" />
+      <SolidColorBrush x:Key="NavIdleBgBrush" Color="#001B1B21" />
+      <SolidColorBrush x:Key="NavIdleBorderBrush" Color="#0026262F" />
+      <SolidColorBrush x:Key="SurfaceBrush" Color="#141418" />
+      <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#1B1B21" />
+      <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#25252E" />
+      <SolidColorBrush x:Key="SurfacePressedBrush" Color="#1F1F27" />
+      <SolidColorBrush x:Key="BorderSubtleBrush" Color="#26262F" />
+      <SolidColorBrush x:Key="BorderStrongBrush" Color="#3B3B48" />
+      <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="TextMutedBrush" Color="#71717A" />
+      <SolidColorBrush x:Key="TextBodyBrush" Color="#D4D4D8" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#E11D48" />
+      <SolidColorBrush x:Key="AccentHoverBrush" Color="#F43F5E" />
+      <SolidColorBrush x:Key="AccentPressedBrush" Color="#BE123C" />
+      <SolidColorBrush x:Key="AccentSoftBrush" Color="#2C0E18" />
+      <SolidColorBrush x:Key="PillSelectedHoverBrush" Color="#3D1221" />
+      <SolidColorBrush x:Key="AccentTextBrush" Color="#FDA4AF" />
+      <SolidColorBrush x:Key="BannerBgBrush" Color="#172554" />
+      <SolidColorBrush x:Key="BannerBorderBrush" Color="#1D4ED8" />
+      <SolidColorBrush x:Key="BannerTextBrush" Color="#DBEAFE" />
+      <SolidColorBrush x:Key="InfoSoftBrush" Color="#0F1E3D" />
+      <SolidColorBrush x:Key="InfoBorderBrush" Color="#1D4ED8" />
+      <SolidColorBrush x:Key="InfoTextBrush" Color="#93C5FD" />
+      <SolidColorBrush x:Key="SuccessSoftBrush" Color="#052E16" />
+      <SolidColorBrush x:Key="SuccessBorderBrush" Color="#15803D" />
+      <SolidColorBrush x:Key="SuccessTextBrush" Color="#4ADE80" />
+      <SolidColorBrush x:Key="WarningSoftBrush" Color="#2B1803" />
+      <SolidColorBrush x:Key="WarningBorderBrush" Color="#92400E" />
+      <SolidColorBrush x:Key="WarningTextBrush" Color="#FCD34D" />
+      <SolidColorBrush x:Key="DangerSoftBrush" Color="#2B0B12" />
+      <SolidColorBrush x:Key="DangerBorderBrush" Color="#991B1B" />
+      <SolidColorBrush x:Key="DangerTextBrush" Color="#FCA5A5" />
+      <!-- Overlay, media and rating tokens -->
+      <SolidColorBrush x:Key="SurfaceOverlayBrush" Color="#111116" />
+      <SolidColorBrush x:Key="ScrimBrush" Color="#B8000000" />
+      <SolidColorBrush x:Key="GlassBrush" Color="#1AFFFFFF" />
+      <SolidColorBrush x:Key="GlassHoverBrush" Color="#2BFFFFFF" />
+      <SolidColorBrush x:Key="GlassBorderBrush" Color="#26FFFFFF" />
+      <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="MediaTextBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="MediaTextMutedBrush" Color="#C8FFFFFF" />
+      <SolidColorBrush x:Key="RatingTextBrush" Color="#FDE047" />
+      <SolidColorBrush x:Key="RatingSoftBrush" Color="#E6231B05" />
+      <SolidColorBrush x:Key="RatingBorderBrush" Color="#80CA8A04" />
+      <SolidColorBrush x:Key="ProgressTrackBrush" Color="#2A2A33" />
     </ResourceDictionary>
   </Styles.Resources>
 
   <!-- Typography -->
   <Style Selector="TextBlock">
     <Setter Property="FontFamily" Value="{StaticResource AppSansFont}" />
+  </Style>
+
+  <!-- Type scale classes -->
+  <Style Selector="TextBlock.t-display">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeDisplay}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="-0.4" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+  </Style>
+  <Style Selector="TextBlock.t-title">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeTitle}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="-0.2" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+  </Style>
+  <Style Selector="TextBlock.t-subtitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSubtitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+  </Style>
+  <Style Selector="TextBlock.t-body">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+  </Style>
+  <Style Selector="TextBlock.t-small">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+  </Style>
+  <Style Selector="TextBlock.t-caption">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.t-overline">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.8" />
+    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
   </Style>
 
   <Style Selector="TextBlock.mono-stat">
@@ -108,6 +169,10 @@
     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}" />
     <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="MinHeight" Value="4" />
+  </Style>
+  <Style Selector="ProgressBar:horizontal">
+    <Setter Property="MinHeight" Value="4" />
   </Style>
 
   <!-- Seamless inner search TextBox (outer Border provides focus & chrome) -->
@@ -146,7 +211,7 @@
   </Style>
 
   <!-- Self-contained crisp Button templates (zero theme conflict or white-flash on hover!) -->
-  <Style Selector="Button.accent-btn, Button.subtle-btn, Button.pill-btn, Button.nav-item, Button.tile-blue-btn, Button.seg-toggle-btn">
+  <Style Selector="Button.accent-btn, Button.subtle-btn, Button.pill-btn, Button.seg-toggle-btn, Button.glass-btn, Button.poster-icon-btn, Button.poster-resume-btn, Button.poster-hit, Button.hud-time-btn">
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusAdorner" Value="{x:Null}" />
     <Setter Property="Template">
@@ -248,17 +313,49 @@
     <Setter Property="Background" Value="{DynamicResource PillSelectedHoverBrush}" />
   </Style>
 
-  <!-- Sidebar Navigation Item (matching transparent RGB prevents sub-ms white flash!) -->
+  <!-- Sidebar Navigation Item: own template with a crimson active indicator -->
   <Style Selector="Button.nav-item">
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
     <Setter Property="Background" Value="{DynamicResource NavIdleBgBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource NavIdleBorderBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
     <Setter Property="Padding" Value="12,9" />
+    <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel>
+          <Border Name="PART_Root"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{TemplateBinding CornerRadius}"
+                  Padding="{TemplateBinding Padding}">
+            <Border.Transitions>
+              <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.12" />
+              </Transitions>
+            </Border.Transitions>
+            <ContentPresenter Name="PART_ContentPresenter"
+                              Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                              RecognizesAccessKey="True" />
+          </Border>
+          <Border Name="PART_Indicator"
+                  Width="3" Height="18" CornerRadius="2"
+                  Background="{DynamicResource AccentBrush}"
+                  HorizontalAlignment="Left" VerticalAlignment="Center"
+                  IsVisible="False" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
   </Style>
   <Style Selector="Button.nav-item.icon-only">
     <Setter Property="Width" Value="40" />
@@ -272,10 +369,130 @@
     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
   </Style>
   <Style Selector="Button.nav-item.active">
-    <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.nav-item.active /template/ Border#PART_Indicator">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+
+  <!-- Section label in the navigation rail -->
+  <Style Selector="TextBlock.nav-section-label">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    <Setter Property="Margin" Value="12,0,0,6" />
+  </Style>
+
+  <!-- Page header title used by every tab -->
+  <Style Selector="TextBlock.page-title">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeDisplay}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="-0.4" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.page-subtitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Dark-themed ToolTip matching the elevated overlay surface -->
+  <Style Selector="ToolTip">
+    <Setter Property="Background" Value="{DynamicResource SurfaceOverlayBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="PART_LayoutRoot"
+                MaxWidth="{TemplateBinding MaxWidth}"
+                Padding="{TemplateBinding Padding}"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}"
+                BoxShadow="0 8 24 0 #99000000">
+          <ContentPresenter Name="PART_ContentPresenter"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            TextBlock.TextWrapping="Wrap" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+
+  <!-- Clipped rounded frame: unclipped outer shadow, inner rounded clip for full-bleed
+       content, and a top stroke overlay so child visuals never overpaint rounded border corners. -->
+  <Style Selector="ContentControl.poster-frame, ContentControl.spotlight-card, ContentControl.toast-surface, ContentControl.modal-surface">
+    <Setter Property="ClipToBounds" Value="False" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="PART_Shadow"
+                Background="{TemplateBinding Background}"
+                CornerRadius="{TemplateBinding CornerRadius}"
+                ClipToBounds="False">
+          <Panel>
+            <Border Name="PART_Clip"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    ClipToBounds="True">
+              <ContentPresenter Name="PART_ContentPresenter"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Padding="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Border>
+            <Border Name="PART_Stroke"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    IsHitTestVisible="False" />
+          </Panel>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+
+  <!-- Modal overlays: scrim + elevated surface -->
+  <Style Selector="Grid.modal-scrim">
+    <Setter Property="Background" Value="{DynamicResource ScrimBrush}" />
+  </Style>
+  <Style Selector="ContentControl.modal-surface">
+    <Setter Property="Background" Value="{DynamicResource SurfaceOverlayBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+  </Style>
+  <Style Selector="ContentControl.modal-surface /template/ Border#PART_Shadow">
+    <Setter Property="BoxShadow" Value="0 24 64 0 #CC000000" />
+  </Style>
+
+  <!-- Toast surface -->
+  <Style Selector="ContentControl.toast-surface">
+    <Setter Property="Background" Value="{DynamicResource SurfaceOverlayBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+  </Style>
+  <Style Selector="ContentControl.toast-surface /template/ Border#PART_Shadow">
+    <Setter Property="BoxShadow" Value="0 12 32 0 #99000000" />
+  </Style>
+
+  <!-- Icon-only ghost button (close, dismiss, small tools) -->
+  <Style Selector="Button.icon-btn">
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
   </Style>
 
   <!-- Card Surfaces -->
@@ -290,7 +507,7 @@
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
     <Setter Property="Transitions">
       <Transitions>
         <BrushTransition Property="Background" Duration="0:0:0.12" />
@@ -303,29 +520,96 @@
     <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
   </Style>
 
-  <!-- Unified Library & Resume Playing Tiles (Elevated Glass Cinema Card, Fixed Size, Crisp Hover Glow) -->
-  <Style Selector="Border.library-tile">
-    <Setter Property="Width" Value="188" />
-    <Setter Property="Height" Value="322" />
-    <Setter Property="Background" Value="#12131A" />
-    <Setter Property="BorderBrush" Value="#1FFFFFFF" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="14" />
-    <Setter Property="BoxShadow" Value="0 6 18 0 #55000000" />
+  <!-- Poster card (Library grids, Watchlist, Continue Watching) -->
+  <Style Selector="ItemsControl.poster-grid, ItemsControl.toast-stack">
+    <Setter Property="ClipToBounds" Value="False" />
+  </Style>
+  <Style Selector="ItemsControl.poster-grid /template/ Border, ItemsControl.toast-stack /template/ Border">
+    <Setter Property="ClipToBounds" Value="False" />
+  </Style>
+  <Style Selector="StackPanel.poster-card">
+    <Setter Property="Width" Value="172" />
+  </Style>
+  <Style Selector="WrapPanel > ContentPresenter:pointerover">
+    <Setter Property="ZIndex" Value="10" />
+  </Style>
+  <Style Selector="Panel.poster-media">
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    <Setter Property="RenderTransform" Value="translateY(0px) scale(1)" />
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.16" />
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut" />
       </Transitions>
     </Setter>
   </Style>
-  <Style Selector="Border.library-tile:pointerover">
-    <Setter Property="Background" Value="#191B25" />
-    <Setter Property="BorderBrush" Value="#AAFDA4AF" />
-    <Setter Property="BoxShadow" Value="0 14 30 0 #A0000000" />
+  <Style Selector="StackPanel.poster-card:pointerover Panel.poster-media">
+    <Setter Property="RenderTransform" Value="translateY(-5px) scale(1.03)" />
   </Style>
-
-  <Style Selector="Border.tile-hover-scrim">
+  <Style Selector="Button.poster-hit">
+    <Setter Property="ClipToBounds" Value="False" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ContentControl.poster-frame">
+    <Setter Property="Width" Value="172" />
+    <Setter Property="Height" Value="258" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.2" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="ContentControl.poster-frame /template/ Border#PART_Shadow">
+    <Setter Property="BoxShadow" Value="0 8 20 0 #66000000, 0 0 0 0 #00E11D48, 0 0 0 0 #00F43F5E" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.22" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="ContentControl.poster-frame.hero-poster">
+    <Setter Property="Width" Value="156" />
+    <Setter Property="Height" Value="234" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MediaGlassBorderBrush}" />
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    <Setter Property="RenderTransform" Value="translateY(0px) scale(1)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.2" />
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="ContentControl.poster-frame.hero-poster /template/ Border#PART_Shadow">
+    <Setter Property="BoxShadow" Value="0 14 30 0 #99000000, 0 0 0 0 #00E11D48, 0 0 0 0 #00F43F5E" />
+  </Style>
+  <Style Selector="StackPanel.poster-card:pointerover ContentControl.poster-frame, Button.poster-hit:pointerover ContentControl.poster-frame.hero-poster">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
+  </Style>
+  <Style Selector="StackPanel.poster-card:pointerover ContentControl.poster-frame /template/ Border#PART_Shadow">
+    <Setter Property="BoxShadow" Value="0 18 36 -4 #CC000000, 0 0 28 2 #58E11D48, 0 0 12 0 #3CF43F5E" />
+  </Style>
+  <Style Selector="Button.poster-hit:pointerover ContentControl.poster-frame.hero-poster">
+    <Setter Property="RenderTransform" Value="translateY(-4px) scale(1.03)" />
+  </Style>
+  <Style Selector="Button.poster-hit:pointerover ContentControl.poster-frame.hero-poster /template/ Border#PART_Shadow">
+    <Setter Property="BoxShadow" Value="0 20 38 -4 #CC000000, 0 0 26 2 #58E11D48, 0 0 10 0 #3CF43F5E" />
+  </Style>
+  <Style Selector="Border.poster-vignette">
+    <Setter Property="Background" Value="{DynamicResource PosterVignetteBrush}" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.poster-hover-scrim">
+    <Setter Property="Background" Value="#4D000000" />
+    <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="Opacity" Value="0" />
     <Setter Property="Transitions">
       <Transitions>
@@ -333,11 +617,73 @@
       </Transitions>
     </Setter>
   </Style>
-  <Style Selector="Border.library-tile:pointerover Border.tile-hover-scrim">
+  <Style Selector="StackPanel.poster-card:pointerover Border.poster-hover-scrim">
     <Setter Property="Opacity" Value="1" />
   </Style>
+  <Style Selector="Border.poster-play-chip">
+    <Setter Property="Width" Value="44" />
+    <Setter Property="Height" Value="44" />
+    <Setter Property="CornerRadius" Value="22" />
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="BoxShadow" Value="0 6 18 0 #99000000" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
 
-  <Style Selector="Button.tile-hover-close">
+  <!-- Chips drawn on artwork -->
+  <Style Selector="Border.media-chip">
+    <Setter Property="Background" Value="{DynamicResource MediaGlassBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MediaGlassBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="TextBlock.media-chip-text">
+    <Setter Property="FontSize" Value="9.5" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="0.8" />
+    <Setter Property="Foreground" Value="{DynamicResource MediaTextBrush}" />
+  </Style>
+  <Style Selector="Border.rating-chip">
+    <Setter Property="Background" Value="{DynamicResource RatingSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource RatingBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="TextBlock.rating-chip-text">
+    <Setter Property="FontFamily" Value="{StaticResource AppMonoFont}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{DynamicResource RatingTextBrush}" />
+  </Style>
+  <Style Selector="Border.glass-chip">
+    <Setter Property="Background" Value="{DynamicResource GlassBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+    <Setter Property="Padding" Value="9,2" />
+  </Style>
+  <Style Selector="TextBlock.glass-chip-text">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource MediaTextMutedBrush}" />
+  </Style>
+
+  <!-- Small round buttons on artwork -->
+  <Style Selector="Button.poster-icon-btn">
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="15" />
+    <Setter Property="Background" Value="{DynamicResource MediaGlassBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MediaGlassBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Opacity" Value="0" />
     <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="Transitions">
@@ -346,72 +692,225 @@
       </Transitions>
     </Setter>
   </Style>
-  <Style Selector="Border.library-tile:pointerover Button.tile-hover-close">
+  <Style Selector="Button.poster-icon-btn.saved">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="Opacity" Value="1" />
     <Setter Property="IsHitTestVisible" Value="True" />
   </Style>
-
-  <!-- Jewel-like Blue Square Action Button on Card Footer (Wishlist / Resume Playing) -->
-  <Style Selector="Button.tile-blue-btn">
-    <Setter Property="Background">
-      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#3B82F6" Offset="0" />
-        <GradientStop Color="#1D4ED8" Offset="1" />
-      </LinearGradientBrush>
-    </Setter>
-    <Setter Property="Foreground" Value="#FFFFFF" />
-    <Setter Property="BorderBrush" Value="#8093C5FD" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="10" />
-    <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="FocusAdorner" Value="{x:Null}" />
+  <Style Selector="StackPanel.poster-card:pointerover Button.poster-icon-btn">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="IsHitTestVisible" Value="True" />
+  </Style>
+  <Style Selector="Button.poster-icon-btn:pointerover">
+    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+  </Style>
+  <Style Selector="Button.poster-resume-btn">
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="17" />
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.14" />
-        <DoubleTransition Property="Opacity" Duration="0:0:0.14" />
-      </Transitions>
-    </Setter>
   </Style>
-  <Style Selector="Button.tile-blue-btn:pointerover">
-    <Setter Property="Background">
-      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#60A5FA" Offset="0" />
-        <GradientStop Color="#2563EB" Offset="1" />
-      </LinearGradientBrush>
-    </Setter>
-    <Setter Property="BorderBrush" Value="#BFDBFE" />
+  <Style Selector="Button.poster-resume-btn:pointerover">
+    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
   </Style>
-  <Style Selector="Button.tile-blue-btn:pressed">
-    <Setter Property="Background" Value="#1E40AF" />
+  <Style Selector="ProgressBar.poster-progress">
+    <Setter Property="Height" Value="4" />
+    <Setter Property="MinHeight" Value="4" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="#66000000" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
   </Style>
-  <Style Selector="Button.tile-blue-btn.saved">
-    <Setter Property="Background">
-      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#2563EB" Offset="0" />
-        <GradientStop Color="#1E3A8A" Offset="1" />
-      </LinearGradientBrush>
-    </Setter>
-    <Setter Property="BorderBrush" Value="#93C5FD" />
+  <Style Selector="controls|MarqueeTextBlock.poster-title">
+    <Setter Property="FontFamily" Value="{StaticResource AppSansFont}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+  </Style>
+  <Style Selector="StackPanel.poster-card:pointerover controls|MarqueeTextBlock.poster-title">
+    <Setter Property="IsActive" Value="True" />
+  </Style>
+  <Style Selector="TextBlock.poster-title">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.poster-meta">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
+  <Style Selector="TextBlock.poster-meta.progress-stamp">
+    <Setter Property="FontFamily" Value="{StaticResource AppMonoFont}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+  </Style>
+
+  <!-- Glass button for use on artwork (hero) -->
+  <Style Selector="Button.glass-btn">
+    <Setter Property="Background" Value="{DynamicResource MediaGlassBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource MediaTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MediaGlassBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.glass-btn.round">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+  </Style>
+  <Style Selector="Button.glass-btn:pointerover">
+    <Setter Property="Background" Value="#CC1B1B21" />
+    <Setter Property="BorderBrush" Value="#66FFFFFF" />
+  </Style>
+  <Style Selector="Button.glass-btn.saved">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <!-- Section headers -->
+  <Style Selector="TextBlock.section-title">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="-0.2" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.section-count-pill">
+    <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+    <Setter Property="Padding" Value="8,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.section-count-text">
+    <Setter Property="FontFamily" Value="{StaticResource AppMonoFont}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+  </Style>
+
+  <!-- Large mono statistic (Downloads summary) -->
+  <Style Selector="TextBlock.stat-value">
+    <Setter Property="FontFamily" Value="{StaticResource AppMonoFont}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeTitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+  </Style>
+
+  <!-- Download progress: crimson while active, green when complete, muted when paused -->
+  <Style Selector="ProgressBar.dl-progress">
+    <Setter Property="Height" Value="6" />
+    <Setter Property="MinHeight" Value="6" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Background" Value="{DynamicResource ProgressTrackBrush}" />
+  </Style>
+  <Style Selector="ProgressBar.dl-progress.completed">
+    <Setter Property="Foreground" Value="{DynamicResource SuccessBorderBrush}" />
+  </Style>
+  <Style Selector="ProgressBar.dl-progress.paused">
+    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+  </Style>
+  <Style Selector="ProgressBar.dl-progress.error">
+    <Setter Property="Foreground" Value="{DynamicResource DangerBorderBrush}" />
+  </Style>
+
+  <!-- Empty state panel -->
+  <Style Selector="Border.empty-state">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    <Setter Property="Padding" Value="36" />
+  </Style>
+
+  <!-- Segmented control container and capsule search box -->
+  <Style Selector="Border.segmented">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+    <Setter Property="Padding" Value="3" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.search-capsule">
+    <Setter Property="Height" Value="38" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+    <Setter Property="Padding" Value="14,2,4,2" />
+  </Style>
+  <Style Selector="Border.search-field">
+    <Setter Property="Height" Value="44" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="Padding" Value="14,4,6,4" />
+  </Style>
+  <Style Selector="Border.search-field:focus-within">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="BoxShadow" Value="0 0 0 3 #33E11D48" />
+  </Style>
+  <Style Selector="ContentControl.poster-frame.dossier-poster">
+    <Setter Property="Width" Value="88" />
+    <Setter Property="Height" Value="132" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+  </Style>
+  <Style Selector="ContentControl.poster-frame.dossier-poster /template/ Border#PART_Shadow">
+    <Setter Property="BoxShadow" Value="0 6 16 0 #66000000" />
+  </Style>
+  <Style Selector="Border.search-capsule:focus-within">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <!-- Detail poster and section surfaces -->
+  <Style Selector="ContentControl.poster-frame.detail-poster">
+    <Setter Property="Width" Value="176" />
+    <Setter Property="Height" Value="264" />
+  </Style>
+  <Style Selector="ContentControl.poster-frame.detail-poster /template/ Border#PART_Shadow">
+    <Setter Property="BoxShadow" Value="0 16 36 0 #99000000" />
+  </Style>
+  <Style Selector="Border.section-surface">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="Padding" Value="16" />
+  </Style>
+  <Style Selector="Border.quality-chip">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+    <Setter Property="Padding" Value="6,4" />
+  </Style>
+  <Style Selector="TextBlock.quality-chip-text">
+    <Setter Property="FontFamily" Value="{StaticResource AppMonoFont}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
   </Style>
 
   <!-- Featured Library Spotlight Banner -->
-  <Style Selector="Border.spotlight-card">
-    <Setter Property="CornerRadius" Value="18" />
-    <Setter Property="BorderBrush" Value="#2AFFFFFF" />
+  <Style Selector="ContentControl.spotlight-card">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BoxShadow" Value="0 18 42 0 #99000000" />
   </Style>
-
-  <!-- Section Count Pill -->
-  <Style Selector="Border.section-count-pill">
-    <Setter Property="Background" Value="#1FFFFFFF" />
-    <Setter Property="BorderBrush" Value="#26FFFFFF" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="8,2" />
-    <Setter Property="VerticalAlignment" Value="Center" />
+  <Style Selector="ContentControl.spotlight-card /template/ Border#PART_Shadow">
+    <Setter Property="BoxShadow" Value="0 18 42 0 #99000000" />
   </Style>
 
   <!-- Single Movies / Series Segmented Toggle -->
@@ -422,7 +921,7 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="999" />
     <Setter Property="Padding" Value="16,7" />
-    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -435,7 +934,7 @@
   </Style>
   <Style Selector="Button.seg-toggle-btn:pointerover">
     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-    <Setter Property="Background" Value="#1AFFFFFF" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
   </Style>
   <Style Selector="Button.seg-toggle-btn.selected">
     <Setter Property="Background">
@@ -462,7 +961,7 @@
     <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
     <Setter Property="Padding" Value="8,2" />
   </Style>
   <Style Selector="Border.status-badge.state-downloading">
@@ -502,6 +1001,140 @@
   <Style Selector="Button.playlist-item.current">
     <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <!-- Player HUD: smooth fade bars, tactile seekbar hover, glass pills, floating overlays -->
+  <Style Selector="Border.player-hud">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.player-hud.visible">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="IsHitTestVisible" Value="True" />
+  </Style>
+
+  <Style Selector="Border.seek-bar">
+    <Setter Property="Height" Value="4" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Height" Duration="0:0:0.12" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Grid.player-seek-host:pointerover Border.seek-bar">
+    <Setter Property="Height" Value="6" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector="Border.seek-thumb">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Background" Value="{DynamicResource MediaTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BoxShadow" Value="0 2 8 0 #99000000" />
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    <Setter Property="RenderTransform" Value="scale(0.86)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Grid.player-seek-host:pointerover Border.seek-thumb">
+    <Setter Property="RenderTransform" Value="scale(1.1)" />
+    <Setter Property="BoxShadow" Value="0 0 12 0 #99E11D48" />
+  </Style>
+
+  <Style Selector="Button.hud-time-btn">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+    <Setter Property="Padding" Value="6,3" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.hud-time-btn:pointerover">
+    <Setter Property="Background" Value="{DynamicResource GlassBrush}" />
+  </Style>
+
+  <Style Selector="Border.hud-divider">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="Background" Value="{DynamicResource GlassBorderBrush}" />
+    <Setter Property="Margin" Value="4,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.player-control-pill">
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Background" Value="{DynamicResource MediaGlassBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MediaGlassBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+  </Style>
+
+  <!-- Seamless glass ComboBox inside player control capsules -->
+  <Style Selector="ComboBox.hud-combo">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource MediaTextBrush}" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Padding" Value="6,0,6,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ComboBox.hud-combo:pointerover /template/ Border#Background">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="ComboBox.hud-combo /template/ Border#Background">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <Style Selector="Border.player-floating-card">
+    <Setter Property="Background" Value="#EB111116" />
+    <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="BoxShadow" Value="0 16 40 0 #B3000000" />
+  </Style>
+
+  <Style Selector="Border.player-osd-pill">
+    <Setter Property="Background" Value="#EB111116" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MediaGlassBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+    <Setter Property="Padding" Value="16,7" />
+    <Setter Property="BoxShadow" Value="0 10 28 0 #99000000" />
+  </Style>
+
+  <Style Selector="Border.player-drawer">
+    <Setter Property="Background" Value="#F2111116" />
+    <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1,1,0,1" />
+    <Setter Property="CornerRadius" Value="16,0,0,16" />
+    <Setter Property="BoxShadow" Value="-12 0 36 0 #B3000000" />
+  </Style>
+
+  <Style Selector="Border.player-keycap">
+    <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
   <!-- Card-Feed ListBox: keeps virtualization without ShadUI's selection tick mark -->

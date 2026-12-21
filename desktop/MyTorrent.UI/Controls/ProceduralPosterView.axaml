@@ -5,72 +5,57 @@
              x:Name="Root"
              IsHitTestVisible="False">
   <Panel x:Name="ArtRoot" ClipToBounds="True">
-    <!-- Procedural Ambient Radial Glow Orbs -->
+    <!-- Ambient glow orbs (palette from the title's hash) -->
     <Ellipse x:Name="PrimaryOrb"
-             Width="170" Height="170"
+             Width="190" Height="190"
              HorizontalAlignment="Right" VerticalAlignment="Top"
              IsHitTestVisible="False" />
     <Ellipse x:Name="SecondaryOrb"
-             Width="140" Height="140"
+             Width="150" Height="150"
              HorizontalAlignment="Left" VerticalAlignment="Bottom"
              IsHitTestVisible="False" />
 
-    <!-- Subtle Procedural Geometric Frame Accent -->
+    <!-- Rotated frame accent -->
     <Border x:Name="GeometricFrame"
             Width="128" Height="128"
             BorderThickness="1.25"
-            Opacity="0.22"
+            Opacity="0.16"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
+            Margin="0,0,0,40"
             IsHitTestVisible="False" />
 
-    <!-- Center Monogram + Title + "Cover is not available" Small Description -->
-    <Grid x:Name="ContentGrid" RowDefinitions="*,Auto" Margin="12,10">
-      <StackPanel x:Name="HeroStack" Grid.Row="0" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,24,0,0">
-        <Border x:Name="MonogramCrest"
-                Background="#26FFFFFF"
-                BorderThickness="1"
-                CornerRadius="10"
-                Padding="11,6"
-                HorizontalAlignment="Center">
-          <TextBlock x:Name="MonogramText"
-                     FontSize="17"
-                     FontWeight="Bold"
-                     LetterSpacing="1.5"
-                     Foreground="#FFFFFF"
-                     HorizontalAlignment="Center" />
-        </Border>
+    <!-- Large faint monogram behind the title -->
+    <Border x:Name="MonogramCrest"
+            BorderThickness="0"
+            Opacity="0.2"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Margin="0,0,0,40">
+      <TextBlock x:Name="MonogramText"
+                 FontWeight="Black"
+                 LetterSpacing="-2"
+                 Foreground="#FFFFFF"
+                 HorizontalAlignment="Center" />
+    </Border>
 
-        <TextBlock x:Name="TitleText"
-                   FontSize="12.5"
-                   FontWeight="Bold"
-                   Foreground="#F4F4F5"
-                   TextAlignment="Center"
-                   TextWrapping="Wrap"
-                   MaxLines="3"
-                   TextTrimming="CharacterEllipsis" />
-
+    <!-- Editorial title block, anchored low like a real poster -->
+    <Grid x:Name="ContentGrid" RowDefinitions="*,Auto">
+      <StackPanel x:Name="HeroStack" Grid.Row="1" Spacing="6" HorizontalAlignment="Left">
         <Border x:Name="AccentRule"
-                Width="26" Height="2"
-                CornerRadius="1"
-                Opacity="0.85"
-                HorizontalAlignment="Center" />
-      </StackPanel>
-
-      <Border Grid.Row="1"
-              Background="#5509090B"
-              BorderBrush="#28FFFFFF"
-              BorderThickness="1"
-              CornerRadius="6"
-              Padding="7,3"
-              HorizontalAlignment="Center"
-              Margin="0,6,0,2">
+                Width="24" Height="3"
+                CornerRadius="2"
+                HorizontalAlignment="Left" />
+        <TextBlock x:Name="TitleText"
+                   FontWeight="Bold"
+                   LetterSpacing="-0.2"
+                   Foreground="#FFFFFF"
+                   TextWrapping="Wrap"
+                   TextTrimming="CharacterEllipsis" />
         <TextBlock x:Name="NoticeTextBlock"
-                   FontSize="10"
-                   Foreground="#CBD5E1"
-                   TextAlignment="Center"
+                   Foreground="#B3FFFFFF"
                    TextWrapping="Wrap" />
-      </Border>
+      </StackPanel>
     </Grid>
   </Panel>
 </UserControl>

@@ -46,7 +46,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _isCheckingProviders;
     [ObservableProperty] private string _providerStatusMessage = "Up to date with built-in catalog.";
 
-    public IReadOnlyList<string> ThemeModes { get; } = ["System", "Dark", "Light"];
+    public IReadOnlyList<string> ThemeModes { get; } = ["Dark"]; // dark-only UI
     public IReadOnlyList<string> CloseBehaviors { get; } = ["WhenActive", "Always", "Never"];
     public IReadOnlyList<LanguageOption> LanguageOptions { get; } =
     [
@@ -96,7 +96,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         try
         {
             DownloadDirectory = _settings.DownloadDirectory;
-            ThemeMode = _settings.ThemeMode;
+            ThemeMode = "Dark";
             MaxDownloadRateKBps = _settings.MaxDownloadRateKBps;
             MaxUploadRateKBps = _settings.MaxUploadRateKBps;
             MaxConnections = _settings.MaxConnections;
@@ -120,7 +120,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (_isLoadingSettings) return;
         HasUnsavedChanges =
             !string.Equals((DownloadDirectory ?? string.Empty).Trim(), _settings.DownloadDirectory, StringComparison.Ordinal) ||
-            !string.Equals(ThemeMode, _settings.ThemeMode, StringComparison.Ordinal) ||
             MaxDownloadRateKBps != _settings.MaxDownloadRateKBps ||
             MaxUploadRateKBps != _settings.MaxUploadRateKBps ||
             MaxConnections != _settings.MaxConnections ||
@@ -186,7 +185,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _settings.DownloadDirectory = string.IsNullOrWhiteSpace(DownloadDirectory)
             ? SettingsService.GetDefaultDownloadDirectory()
             : DownloadDirectory.Trim();
-        _settings.ThemeMode = ThemeMode;
+        _settings.ThemeMode = "Dark";
         _settings.MaxDownloadRateKBps = Math.Max(0, MaxDownloadRateKBps);
         _settings.MaxUploadRateKBps = Math.Max(0, MaxUploadRateKBps);
         _settings.MaxConnections = Math.Clamp(MaxConnections <= 0 ? 800 : MaxConnections, 50, 2000);

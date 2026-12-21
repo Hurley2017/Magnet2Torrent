@@ -247,7 +247,7 @@ public sealed class AppSettings
 {
     public bool TermsAccepted { get; set; }
     public string DownloadDirectory { get; set; } = string.Empty;
-    public string ThemeMode { get; set; } = "Dark"; // System | Dark | Light
+    public string ThemeMode { get; set; } = "Dark"; // dark-only UI; kept for settings-file compatibility
     public int MaxDownloadRateKBps { get; set; } = 0; // 0 = unlimited
     public int MaxUploadRateKBps { get; set; } = 0; // 0 = unlimited
     public int MaxConnections { get; set; } = 800;

@@ -360,6 +360,7 @@ public partial class PlayerWindow : Window
 
             ViewModel.SelectedSubtitleTrack = ViewModel.SubtitleTracks.FirstOrDefault(t => t.Id == activeSid)
                 ?? ViewModel.SubtitleTracks.FirstOrDefault();
+            ViewModel.NotifyTracksUpdated();
         }
         finally
         {
