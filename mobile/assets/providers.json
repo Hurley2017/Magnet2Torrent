@@ -1,0 +1,323 @@
+{
+  "schemaVersion": 1,
+  "version": "1.1.0",
+  "updatedAt": "2026-12-07T01:30:00Z",
+  "releaseNotes": "Added YTS HD/4K Movie API, Torrentio IMDb multi-tracker integration, and refreshed 20+ live public BitTorrent trackers.",
+  "defaultRemoteUrl": "https://magnet2torrent-iota.vercel.app/providers.json",
+  "fallbackRemoteUrl": "https://raw.githubusercontent.com/Hurley2017/Magnet2Torrent/main/web/public/providers.json",
+  "defaultTrackers": [
+    "udp://tracker.opentrackr.org:1337/announce",
+    "udp://open.stealth.si:80/announce",
+    "udp://tracker.torrent.eu.org:451/announce",
+    "udp://open.demonii.com:1337/announce",
+    "udp://open.tracker.cl:1337/announce",
+    "udp://tracker.qu.ax:6969/announce",
+    "udp://tracker-udp.gbitt.info:80/announce",
+    "udp://tracker.startwork.cv:1337/announce",
+    "udp://tracker.bittor.pw:1337/announce",
+    "udp://explodie.org:6969/announce",
+    "udp://tracker.dler.org:6969/announce",
+    "http://tracker.opentrackr.org:1337/announce",
+    "https://tracker.opentrackr.org:443/announce"
+  ],
+  "extraPublicTrackers": [
+    "udp://tracker.corpscorp.online:80/announce",
+    "http://tracker.dler.org:6969/announce",
+    "udp://tracker2.dler.org:80/announce",
+    "udp://tracker.ducks.party:1984/announce",
+    "http://tracker.dler.com:6969/announce",
+    "udp://retracker01-msk-virt.corbina.net:80/announce",
+    "udp://tracker.nyaa.vc:6969/announce",
+    "http://tracker.renfei.net:8080/announce",
+    "udp://tracker.gmi.gd:6969/announce",
+    "udp://tracker.peerfect.org:6969/announce",
+    "udp://tracker.filemail.com:6969/announce",
+    "udp://bittorrent-tracker.e-n-c-r-y-p-t.net:1337/announce",
+    "udp://martin-gebhardt.eu:25/announce",
+    "udp://leet-tracker.moe:1337/announce",
+    "udp://t.overflow.biz:6969/announce",
+    "udp://tracker.therarbg.to:6969/announce",
+    "http://tracker.mywaifu.best:6969/announce",
+    "http://bt1.archive.org:6969/announce",
+    "http://bt2.archive.org:6969/announce"
+  ],
+  "allowedMagnetHosts": [
+    "1337x.to",
+    "www.1337x.to",
+    "x1337x.cc",
+    "www.limetorrents.lol",
+    "limetorrents.lol",
+    "www.limetorrents.info",
+    "limetorrents.info",
+    "eztvx.to",
+    "eztv.re",
+    "nyaa.si",
+    "archive.org"
+  ],
+  "magnetResolver": {
+    "directMagnetSelector": "a[href^=\"magnet:?xt=urn:btih:\"]",
+    "infoHashSelector": ".infohash-box span",
+    "rawMagnetRegex": "magnet:\\?xt=urn:btih:[A-Za-z0-9]{32,40}[^\"'\\s<>]*"
+  },
+  "providers": [
+    {
+      "name": "ThePirateBay",
+      "description": "Public index API with direct magnet links",
+      "baseUrl": "https://apibay.org",
+      "supportsDirectMagnet": true,
+      "type": "json",
+      "idPrefix": "tpb",
+      "method": "GET",
+      "urlTemplate": "https://apibay.org/q.php?q={{query}}&cat=",
+      "retryOnTimeoutMs": 4500,
+      "rootKind": "array",
+      "itemsPath": "",
+      "skipWhen": [
+        { "field": "id", "equals": "0" },
+        { "field": "info_hash", "equals": "0000000000000000000000000000000000000000" },
+        { "field": "name", "equals": "No results returned" }
+      ],
+      "jsonFields": {
+        "id": "id",
+        "title": "name",
+        "infoHash": "info_hash",
+        "sizeBytes": "size",
+        "seeds": "seeders",
+        "peers": "leechers",
+        "time": "added",
+        "timeFormat": "unix",
+        "descTemplate": "https://thepiratebay.org/description.php?id={{id}}"
+      }
+    },
+    {
+      "name": "Knaben",
+      "description": "Multi-tracker aggregator with live seeder counts",
+      "baseUrl": "https://api.knaben.org",
+      "supportsDirectMagnet": true,
+      "type": "json",
+      "idPrefix": "knaben",
+      "method": "POST",
+      "urlTemplate": "https://api.knaben.org/v1",
+      "bodyTemplate": {
+        "query": "{{rawQuery}}",
+        "size": 35,
+        "order_by": "seeders",
+        "order_direction": "desc",
+        "hide_unsafe": true
+      },
+      "rootKind": "array",
+      "itemsPath": "hits",
+      "jsonFields": {
+        "id": "id",
+        "title": "title",
+        "magnet": "magnetUrl",
+        "infoHash": "hash",
+        "sizeBytes": "bytes",
+        "seeds": "seeders",
+        "peers": "peers",
+        "time": "date",
+        "timeFormat": "isoDatePrefix",
+        "desc": "details"
+      }
+    },
+    {
+      "name": "TorrentsCSV",
+      "description": "Open-source collaborative torrent index",
+      "baseUrl": "https://torrents-csv.com",
+      "supportsDirectMagnet": true,
+      "type": "json",
+      "idPrefix": "tcsv",
+      "method": "GET",
+      "urlTemplate": "https://torrents-csv.com/service/search?q={{query}}&size=35",
+      "rootKind": "array",
+      "itemsPath": "torrents",
+      "jsonFields": {
+        "id": "id",
+        "title": "name",
+        "infoHash": "infohash",
+        "sizeBytes": "size_bytes",
+        "seeds": "seeders",
+        "peers": "leechers",
+        "time": "created_unix",
+        "timeFormat": "unix"
+      }
+    },
+    {
+      "name": "LimeTorrents",
+      "description": "Multi-category public torrent directory",
+      "baseUrl": "https://www.limetorrents.lol",
+      "supportsDirectMagnet": true,
+      "type": "html",
+      "idPrefix": "lime",
+      "mirrors": [
+        "https://www.limetorrents.lol",
+        "https://www.limetorrents.info"
+      ],
+      "pathTemplate": "/search/all/{{query}}/seeds/1/",
+      "rowSelector": ".table2 tr",
+      "skipRows": 1,
+      "htmlFields": {
+        "title": { "selector": ".tt-name > a:nth-child(2)" },
+        "desc": { "selector": ".tt-name > a:nth-child(2)", "attr": "href", "resolveUrl": true },
+        "link": { "selector": "a.csprite_dl14", "attr": "href" },
+        "infoHash": { "selector": "a.csprite_dl14", "attr": "href", "regex": "/([A-Fa-f0-9]{40})\\.torrent", "regexGroup": 1 },
+        "seeds": { "selector": ".tdseed" },
+        "peers": { "selector": ".tdleech" },
+        "time": { "selector": "td.tdnormal", "eq": 0, "splitBefore": " - " },
+        "size": { "selector": "td.tdnormal", "eq": 1 }
+      }
+    },
+    {
+      "name": "InternetArchive",
+      "description": "Public-domain software, books, audio, and movies",
+      "baseUrl": "https://archive.org",
+      "supportsDirectMagnet": true,
+      "type": "json",
+      "idPrefix": "ia",
+      "hasUnknownSeeds": true,
+      "method": "GET",
+      "queryTransform": "({{rawQuery}}) AND format:\"Archive BitTorrent\"",
+      "urlTemplate": "https://archive.org/advancedsearch.php?q={{query}}&fl%5B%5D=identifier,title,item_size,btih,downloads,publicdate&sort%5B%5D=downloads+desc&rows=20&output=json",
+      "rootKind": "array",
+      "itemsPath": "response.docs",
+      "jsonFields": {
+        "id": "identifier",
+        "title": "title",
+        "infoHash": "btih",
+        "sizeBytes": "item_size",
+        "time": "publicdate",
+        "timeFormat": "isoDatePrefix",
+        "descTemplate": "https://archive.org/details/{{id}}"
+      }
+    },
+    {
+      "name": "Nyaa",
+      "description": "Anime, manga, and open media index",
+      "baseUrl": "https://nyaa.si",
+      "supportsDirectMagnet": true,
+      "type": "html",
+      "idPrefix": "nyaa",
+      "mirrors": [
+        "https://nyaa.si"
+      ],
+      "pathTemplate": "/?f=0&c=0_0&q={{query}}&s=seeders&o=desc",
+      "rowSelector": "table.torrent-list tbody tr",
+      "skipRows": 0,
+      "htmlFields": {
+        "title": { "selector": "td:nth-child(2) a:not(.comments)", "eq": -1 },
+        "desc": { "selector": "td:nth-child(2) a:not(.comments)", "eq": -1, "attr": "href", "resolveUrl": true },
+        "magnet": { "selector": "a[href^=\"magnet:\"]", "attr": "href" },
+        "size": { "selector": "td:nth-child(4)" },
+        "time": { "selector": "td:nth-child(5)", "slice": 10 },
+        "seeds": { "selector": "td:nth-child(6)" },
+        "peers": { "selector": "td:nth-child(7)" }
+      }
+    },
+    {
+      "name": "SubsPlease",
+      "description": "Anime releases API with direct magnet links",
+      "baseUrl": "https://subsplease.org",
+      "supportsDirectMagnet": true,
+      "type": "json",
+      "idPrefix": "sp",
+      "hasUnknownSeeds": true,
+      "method": "GET",
+      "urlTemplate": "https://subsplease.org/api/?f=search&tz=UTC&s={{query}}",
+      "rootKind": "objectMap",
+      "expandArray": "downloads",
+      "jsonFields": {
+        "idTemplate": "sp-{{key}}-{{child.res}}",
+        "titleTemplate": "[SubsPlease] {{key}} ({{child.res}}p)",
+        "magnet": "child.magnet",
+        "sizeBytesRegexFromMagnet": "[?&]xl=(\\d+)",
+        "time": "release_date",
+        "timeFormat": "dateParse",
+        "descRequiredField": "page",
+        "descTemplate": "https://subsplease.org/shows/{{page}}"
+      }
+    },
+    {
+      "name": "1337x",
+      "description": "General public torrent index",
+      "baseUrl": "https://www.1337x.to",
+      "supportsDirectMagnet": false,
+      "type": "html",
+      "idPrefix": "1337x",
+      "mirrors": [
+        "https://www.1337x.to",
+        "https://x1337x.cc"
+      ],
+      "pathTemplate": "/search/{{query}}/1/",
+      "rowSelector": "tbody > tr",
+      "skipRows": 0,
+      "htmlFields": {
+        "title": { "selector": "td.name a:nth-child(2)" },
+        "desc": { "selector": "td.name a:nth-child(2)", "attr": "href", "resolveUrl": true },
+        "seeds": { "selector": ".seeds" },
+        "peers": { "selector": ".leeches" },
+        "time": { "selector": ".coll-date" },
+        "size": { "selector": ".size", "removeSelector": "span" }
+      }
+    },
+    {
+      "name": "YTS",
+      "description": "High-definition movie torrent API (720p/1080p/2160p)",
+      "baseUrl": "https://movies-api.accel.li",
+      "supportsDirectMagnet": true,
+      "type": "json",
+      "idPrefix": "yts",
+      "method": "GET",
+      "urlTemplate": "https://movies-api.accel.li/api/v2/list_movies.json?query_term={{query}}&limit=25",
+      "rootKind": "array",
+      "itemsPath": "data.movies",
+      "expandArray": "torrents",
+      "jsonFields": {
+        "id": "id",
+        "idTemplate": "yts-{{id}}-{{child.quality}}-{{child.type}}",
+        "titleTemplate": "{{title_long}} [{{child.quality}}] [{{child.type}}] [YTS]",
+        "infoHash": "child.hash",
+        "sizeBytes": "child.size_bytes",
+        "seeds": "child.seeds",
+        "peers": "child.peers",
+        "time": "child.date_uploaded_unix",
+        "timeFormat": "unix",
+        "desc": "url"
+      }
+    },
+    {
+      "name": "Torrentio",
+      "description": "IMDb multi-tracker aggregator (4K/HDR/BluRay across 1337x, YTS, RARBG, Nyaa & more)",
+      "baseUrl": "https://torrentio.strem.fun",
+      "supportsDirectMagnet": true,
+      "type": "stremio",
+      "idPrefix": "torrentio",
+      "movieUrlTemplate": "https://torrentio.strem.fun/stream/movie/{{imdbId}}.json",
+      "seriesUrlTemplate": "https://torrentio.strem.fun/stream/series/{{imdbId}}:1:1.json",
+      "itemsPath": "streams"
+    },
+    {
+      "name": "EZTV",
+      "description": "TV episodes and series index",
+      "baseUrl": "https://eztvx.to",
+      "supportsDirectMagnet": true,
+      "type": "html",
+      "idPrefix": "eztv",
+      "queryMode": "slug",
+      "mirrors": [
+        "https://eztvx.to",
+        "https://eztv.re"
+      ],
+      "pathTemplate": "/search/{{query}}",
+      "rowSelector": "tr.forum_header_border",
+      "skipRows": 0,
+      "htmlFields": {
+        "title": { "selector": "a.epinfo" },
+        "desc": { "selector": "a.epinfo", "attr": "href", "resolveUrl": true },
+        "magnet": { "selector": "a.magnet", "attr": "href" },
+        "size": { "selector": "td.forum_thread_post", "eq": 3 },
+        "time": { "selector": "td.forum_thread_post", "eq": 4 },
+        "seeds": { "selector": "td.forum_thread_post_end" }
+      }
+    }
+  ]
+}
